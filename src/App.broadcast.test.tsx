@@ -8,6 +8,7 @@ import { loadUiPreferences, saveUiPreferences, loadPopoutInventoryMode } from ".
 import { applyRandomizerSettings, parseRandomizerSettings } from "./adapters/randomizerSettings";
 import { LIVE_SETTINGS } from "./testFixtures/liveSettings";
 import App from "./App";
+import { scopedStorage, trackingScope } from "./state/trackingScope";
 
 const feed = vi.hoisted(() => ({ snapshot: null as AutotrackerSnapshot | null, listener: null as ((state: AutotrackerSnapshot) => void) | null }));
 vi.mock("./autotracking/Autotracker", () => ({ Autotracker: class {
@@ -32,6 +33,59 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); });
 const url = (view: string) => window.history.replaceState(null, "", `/SoM-Web-Tracker/?view=${view}`);
 const broadcast = () => screen.getByRole("button", { name: "Broadcast presentation" });
+
+const apProfile = (seed = "AP seed", player = "Player") => ({kind:"ap" as const,seed,player,identity:JSON.stringify(["Secret of Mana",seed,player])});
+it.each(["normal","broadcast","inventory-popout"])("AP local tracking preserves %s view, N/C/S, status and independent inventory interactions", view => {
+  if(view!=="normal") url(view);
+  feed.snapshot!.romProfile=apProfile(); feed.snapshot!.ram.logicProfile="ap-local";
+  render(<App />);
+  expect(screen.getByText(/AP ROM detected/).textContent).toContain("local tracking");
+  expect(!!screen.queryByRole("region",{name:"World map"})).toBe(view!=="inventory-popout");
+  for(const name of ["Compact","Square","Normal"]) fireEvent.click(screen.getByRole("button",{name:`${name} inventory`}));
+  fireEvent.click(screen.getByRole("button",{name:"Undine: Grand Palace hint unknown"}));
+  expect(loadWorldState(scopedStorage(localStorage,trackingScope(feed.snapshot!.romProfile))).gpHints["element-undine"]).toBe("required");
+  expect(loadWorldState(localStorage).gpHints["element-undine"]).toBeUndefined();
+});
+it("switching AP seed/player identities isolates edits and restores the original profile on return/reload", () => {
+  const original=apProfile(); feed.snapshot!.romProfile=original;
+  const first=render(<App />);
+  fireEvent.click(screen.getByRole("button",{name:"Undine: Grand Palace hint unknown"}));
+  for(const profile of [apProfile("different seed"),apProfile("AP seed","Other Player")]) {
+    act(()=>feed.listener?.({...feed.snapshot!,romProfile:profile}));
+    expect(screen.getByRole("button",{name:"Undine: Grand Palace hint unknown"})).toBeDefined();
+  }
+  act(()=>feed.listener?.({...feed.snapshot!,romProfile:original}));
+  expect(screen.getByRole("button",{name:"Undine: required for Grand Palace"})).toBeDefined();
+  first.unmount(); render(<App />);
+  expect(screen.getByRole("button",{name:"Undine: required for Grand Palace"})).toBeDefined();
+});
+it.each(["Reset Crystal Orbs","Reset Manual Tracking","New Seed Reset"])("AP %s affects only its own seed/player profile", name => {
+  feed.snapshot!.romProfile=apProfile(); feed.snapshot!.ram.logicProfile="ap-local";
+  const soloBefore=localStorage.getItem(WORLD_STORAGE_KEY);
+  const storage=scopedStorage(localStorage,trackingScope(feed.snapshot!.romProfile));
+  const world=emptyWorldState(); world.gpHints["element-undine"]="required"; world.manualReviveSeedCount=5;
+  saveWorldState(storage,world); saveManualState(storage,{version:1,manualCompletedChecks:["potos-chest"]});
+  render(<App />);
+  fireEvent.click(screen.getByRole("button",{name:"Settings"}));
+  fireEvent.click(screen.getByRole("button",{name}));
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button",{name:"Confirm reset"}));
+  expect(localStorage.getItem(WORLD_STORAGE_KEY)).toBe(soloBefore);
+  const after=loadWorldState(storage);
+  expect(after.gpHints).toEqual(name==="Reset Manual Tracking" ? world.gpHints : {});
+  expect(after.manualReviveSeedCount).toBe(name==="New Seed Reset" ? null : 5);
+  if(name==="New Seed Reset") expect(after.settings.reviveSeedCount).toBeNull();
+});
+it("uses matching AP identities for manual-session channels while preserving the standalone channel", () => {
+  const names:string[]=[];
+  vi.stubGlobal("BroadcastChannel",class { onmessage=null; constructor(name:string){names.push(name);} postMessage(){} close(){} });
+  const mounted=render(<App />);
+  act(()=>feed.listener?.({...feed.snapshot!,romProfile:apProfile()}));
+  act(()=>feed.listener?.({...feed.snapshot!,romProfile:apProfile("other")}));
+  expect(names[0]).toBe("som-web-tracker:manual-inventory:v1");
+  expect(names[1]).toBe(`som-web-tracker:manual-inventory:v1:${trackingScope(apProfile())}`);
+  expect(new Set(names).size).toBe(3);
+  mounted.unmount();
+});
 
 it("normal full application retains map, inventory, checks, help, settings, GP and MTR controls", () => {
   render(<App />);

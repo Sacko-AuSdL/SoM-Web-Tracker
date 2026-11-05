@@ -45,6 +45,7 @@ export function characterPresent(world: WorldState, ram: RamState, manual: Reado
   const live = ram.inventory[slot];
   // A valid live presence byte is authoritative, including rollback to false.
   if (live !== null) return live === true;
+  if (ram.logicProfile) return manual.has(slot);
   const availability = characterAvailability(world, slot);
   return availability.exists !== "no" && (manual.has(slot) || availability.disposition === "starting");
 }

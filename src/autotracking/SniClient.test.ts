@@ -15,6 +15,7 @@ import type { LocationDefinition } from "../domain/tracker";
 import { LOCATION_DEFINITIONS } from "../data/locationDefinitions";
 import { SandshipAutotracker, SANDSHIP_EVENT_SIGNATURES } from "./SandshipAutotracker";
 import { SANDSHIP } from "../data/sandship";
+import { apRomMemory } from "../testFixtures/apRom";
 
 type Listener = (event: { data?: string | ArrayBuffer }) => void;
 
@@ -157,6 +158,75 @@ function waitForTrackerSnapshot(
 }
 
 describe("SniClient usb2snes flow", () => {
+  it("automatically tracks an AP ROM through SNI, with paired rewards, RAM-only inventory and rollback", async () => {
+    vi.stubGlobal("WebSocket", MockWebSocket);
+    for (const [address,bytes] of apRomMemory()) mockMemory.set(address,bytes);
+    mockMemory.set(0xf5cf10,new Uint8Array([11]));
+    mockMemory.set(0xf5cfa0,new Uint8Array([1]));
+    mockMemory.set(0xf5cf6d,new Uint8Array([0]));
+    mockMemory.set(0xf5cfcb,new Uint8Array([0]));
+    mockMemory.set(0xf5cf3b,new Uint8Array([2])); // Orb open, reward not collected
+    mockMemory.set(0xf50441,new Uint8Array([40,0,1])); // queued Spear is not ownership
+    const tracker=new PotosAutotracker(); tracker.start();
+    try {
+      const before=await waitForTrackerSnapshot(tracker,s=>s.romProfile?.kind==="ap" && s.ram.checks["mantis-ant"]===false);
+      expect(before.gameDetected).toBe(true);
+      expect(before.ram.inventory["weapon-spear"]).toBe(false);
+      expect(before.ram.orbs.mp_orb).toBe(true);
+      expect(before.ram.sandship.supported).toBe(false);
+      expect(before.ram.logicProfile).toBe("ap-local");
+      mockMemory.set(0xf5cf10,new Uint8Array([12]));
+      mockMemory.set(0xf5cfa0,new Uint8Array([2]));
+      mockMemory.set(0xf5cf6d,new Uint8Array([1]));
+      mockMemory.set(0xf5cfcb,new Uint8Array([1]));
+      const after=await waitForTrackerSnapshot(tracker,s=>s.ram.checks["potos-chest"]===true && s.ram.inventory["weapon-spear"]===true);
+      expect(after.ram.checks["mantis-ant"]).toBe(true);
+      expect(Object.values(after.locations).find(l=>l.apRewardIds?.includes(62))?.apRewardIds).toEqual([62,63]);
+      mockMemory.set(0xf5cf6d,new Uint8Array([0])); mockMemory.set(0xf5cfcb,new Uint8Array([0]));
+      await waitForTrackerSnapshot(tracker,s=>s.ram.checks["potos-chest"]===false && s.ram.inventory["weapon-spear"]===false);
+      expect(MockWebSocket.instances.flatMap(s=>s.sentRequests).some(r=>r.Opcode==="PutAddress")).toBe(false);
+    } finally { tracker.stop(); }
+  },10000);
+
+  it("isolates AP location read failure from game detection, inventory and Orbs", async () => {
+    vi.stubGlobal("WebSocket", MockWebSocket);
+    for (const [a,b] of apRomMemory()) mockMemory.set(a,b);
+    const original=SniClient.prototype.readMemory;
+    vi.spyOn(SniClient.prototype,"readMemory").mockImplementation(function(this:SniClient,a,n) {
+      if(a===0xf5cf00 && n===256) return Promise.reject(new Error("AP flags unavailable"));
+      return original.call(this,a,n);
+    });
+    const tracker=new PotosAutotracker(); tracker.start();
+    try {
+      const state=await waitForTrackerSnapshot(tracker,s=>s.romProfile?.kind==="ap" && s.lastPollAt!==null);
+      expect(state.gameDetected).toBe(true); expect(state.game?.currentMap).toBe(1);
+      expect(state.ram.inventory["weapon-spear"]).toBe(true);
+      expect(state.ram.checks["potos-chest"]).toBeNull();
+      expect(state.subsystemErrors.locations).toBe("AP flags unavailable");
+      mockMemory.set(0xf5cfcb,new Uint8Array([0]));
+      await waitForTrackerSnapshot(tracker,s=>s.gameDetected && s.ram.inventory["weapon-spear"]===false);
+    } finally { tracker.stop(); }
+  });
+
+  it("rejects changed AP signatures, retries, and detects ROM/slot swaps without reusing solo mappings", async () => {
+    vi.stubGlobal("WebSocket", MockWebSocket);
+    const fixture=apRomMemory(); for(const [a,b] of fixture) mockMemory.set(a,b);
+    mockMemory.get(0x228100)![74]=0x89;
+    const tracker=new PotosAutotracker(); tracker.start();
+    try {
+      const unsupported=await waitForTrackerSnapshot(tracker,s=>s.gameDetected && s.romProfile?.kind==="unverified");
+      expect(unsupported.ram.checks["potos-chest"]).toBeNull();
+      expect(unsupported.ram.inventory["weapon-spear"]).toBeNull();
+      expect(unsupported.subsystemErrors.locations).toContain("Unsupported AP ROM");
+      for(const [a,b] of apRomMemory("other-seed","Other Player")) mockMemory.set(a,b);
+      await waitForTrackerSnapshot(tracker,s=>s.romProfile?.kind==="ap" && s.romProfile.player==="Other Player");
+      for(const a of fixture.keys()) mockMemory.delete(a);
+      const solo=await waitForTrackerSnapshot(tracker,s=>s.romProfile?.kind==="standalone" && s.ram.checks["potos-chest"]===true);
+      expect(solo.ram.logicProfile).toBeUndefined();
+      expect(solo.locations["potos-chest"].apRewardIds).toBeUndefined();
+    } finally { tracker.stop(); }
+  },10000);
+
   it("feeds independent main/pop-out SNI clients and keeps the pop-out live after the main window stops", async () => {
     vi.stubGlobal("WebSocket", MockWebSocket);
     const main = new PotosAutotracker("ws://mock-sni:23074"), popout = new PotosAutotracker("ws://mock-sni:23074");

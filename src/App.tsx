@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { scopedStorage, scopedKey, trackingScope, loadProfileWorldState, emptyProfileWorldState } from "./state/trackingScope";
+import { useEffect, useMemo, useState } from "react";
 import { Autotracker, type AutotrackerSnapshot } from "./autotracking/Autotracker";
 import type { LocationId } from "./data/locationDefinitions";
 import type { CrystalOrbMode, OrbId, OrbRequirement } from "./domain/orbs";
@@ -14,7 +15,7 @@ import { DungeonMapPanel } from "./ui/DungeonMapPanel";
 import { ItemPanel } from "./ui/ItemPanel";
 import { SettingsPanel } from "./ui/SettingsPanel";
 import { WorldMap } from "./ui/WorldMap";
-import { emptyWorldState, loadWorldState, saveWorldState, setOrbMode, setOrbRequirement, setRoleIdentity, setOrbCleared, setHintRead,
+import { saveWorldState, setOrbMode, setOrbRequirement, setRoleIdentity, setOrbCleared, setHintRead,
   addCannonConnection, removeCannonConnection, replaceCannonConnection, clearCannonConnections, setCannonOfficeClosed,
   cycleGpHint, setReviveSeedResolution, WORLD_STORAGE_KEY, type Character, type Role, type WorldSettings, type WorldState } from "./state/worldState";
 import { resetTracking, type ResetScope } from "./state/resetTracking";
@@ -27,11 +28,22 @@ const endpoint = import.meta.env.VITE_SNI_ENDPOINT || "ws://localhost:23074";
 const autotracker = new Autotracker(endpoint);
 
 export default function App() {
-  const [popout] = useState(() => new URLSearchParams(window.location.search).get("view") === "inventory-popout");
   const [snapshot, setSnapshot] = useState<AutotrackerSnapshot>(() => autotracker.getSnapshot());
-  const [manual, setManual] = useState<PersistentManualState>(() => loadManualState(window.localStorage));
-  const [manualItems, toggleManualItem, clearManualItems] = useManualInventorySession();
-  const [world, setWorld] = useState<WorldState>(() => typeof window === "undefined" ? emptyWorldState() : loadWorldState(window.localStorage));
+  useEffect(() => {
+    const unsubscribe = autotracker.subscribe(setSnapshot);
+    autotracker.start();
+    return () => { unsubscribe(); autotracker.stop(); };
+  }, []);
+  const scope = trackingScope(snapshot.romProfile);
+  return <TrackerSession key={scope} snapshot={snapshot} scope={scope} />;
+}
+
+function TrackerSession({ snapshot, scope }: { snapshot: AutotrackerSnapshot; scope: string }) {
+  const storage = useMemo(() => scopedStorage(window.localStorage, scope), [scope]);
+  const [popout] = useState(() => new URLSearchParams(window.location.search).get("view") === "inventory-popout");
+  const [manual, setManual] = useState<PersistentManualState>(() => loadManualState(storage));
+  const [manualItems, toggleManualItem, clearManualItems] = useManualInventorySession(scope);
+  const [world, setWorld] = useState<WorldState>(() => loadProfileWorldState(storage, scope));
   const [ui, setUi] = useState(() => {
     const preferences = loadUiPreferences(window.localStorage);
     const params = new URLSearchParams(window.location.search);
@@ -39,6 +51,8 @@ export default function App() {
     if (popout) return { ...preferences, inventoryMode: isInventoryMode(layout) ? layout : loadPopoutInventoryMode(window.localStorage) };
     return params.get("view") === "broadcast" ? { ...preferences, presentation: "broadcast" as const } : preferences;
   });
+  const apNotice = snapshot.romProfile?.kind === "ap" ? "AP ROM detected – local tracking"
+    : snapshot.romProfile?.kind === "unverified" ? "ROM format unverified" : null;
   const broadcast = !popout && ui.presentation === "broadcast";
   const [windowNotice, setWindowNotice] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -83,13 +97,8 @@ export default function App() {
     return () => window.removeEventListener("keydown", exitBroadcast);
   }, [broadcast, popout, settingsOpen, debugOpen]);
 
-  useEffect(() => {
-    const unsubscribe = autotracker.subscribe(setSnapshot);
-    autotracker.start();
-    return () => { unsubscribe(); autotracker.stop(); };
-  }, []);
-  useEffect(() => saveManualState(window.localStorage, manual), [manual]);
-  useEffect(() => saveWorldState(window.localStorage, world), [world]);
+  useEffect(() => saveManualState(storage, manual), [manual]);
+  useEffect(() => saveWorldState(storage, world), [world]);
   useEffect(() => {
     if (popout) savePopoutInventoryMode(window.localStorage, ui.inventoryMode);
     else saveUiPreferences(window.localStorage, ui);
@@ -97,8 +106,8 @@ export default function App() {
   useEffect(() => {
     const receiveStorage = (event: StorageEvent) => {
       if (event.storageArea && event.storageArea !== window.localStorage) return;
-      if (event.key === null || event.key === WORLD_STORAGE_KEY) setWorld(loadWorldState(window.localStorage));
-      if (event.key === null || event.key === MANUAL_STORAGE_KEY) setManual(loadManualState(window.localStorage));
+      if (event.key === null || event.key === scopedKey(WORLD_STORAGE_KEY, scope)) setWorld(loadProfileWorldState(storage, scope));
+      if (event.key === null || event.key === scopedKey(MANUAL_STORAGE_KEY, scope)) setManual(loadManualState(storage));
     };
     window.addEventListener("storage", receiveStorage);
     return () => window.removeEventListener("storage", receiveStorage);
@@ -118,6 +127,7 @@ export default function App() {
   const selectDevice = (device: string) => { void autotracker.selectDevice(device); };
   const reset = (scope: ResetScope) => {
     const next = resetTracking(scope, { world, manual, manualItems });
+    if (scope === "seed") next.world = emptyProfileWorldState(trackingScope(snapshot.romProfile));
     setWorld(next.world); setManual(next.manual);
     if (scope !== "orbs") clearManualItems();
   };
@@ -153,6 +163,8 @@ export default function App() {
         <div className="brand">
           <div><strong>Secret of Mana</strong><span>Open Mode Tracker</span></div></div>
         <div className="top-status">
+          {apNotice && <span className="status-pill" role="status" title={snapshot.romProfile?.kind === "ap"
+            ? `Seed: ${snapshot.romProfile.seed} · Player: ${snapshot.romProfile.player}. RAM only; no AP server connection. Reachability and active AP location totals are unknown.` : snapshot.romProfile?.kind === "unverified" ? snapshot.romProfile.error : apNotice}>{apNotice}</span>}
           <span className="progress-pill" aria-label={`Checks: ${progress.completed} of ${progress.total} completed`}>
             <span>CHECKS</span><strong>{progress.completed} / {progress.total}</strong>
           </span>
@@ -190,7 +202,7 @@ export default function App() {
       {windowNotice && <p className="window-notice" role="status">{windowNotice}
         {!popout && <> <a href={inventoryWindowUrl()} target="_blank" rel="noreferrer">Open Inventory Window</a></>}</p>}
       {popout && <div className="popout-connection" role="status" title={`${snapshot.sni.error ?? snapshot.sni.phase}${snapshot.error ? ` · ${snapshot.error}` : ""}. Each window connects to its own local SNI device.`}>
-        SNI {sniConnected ? "Connected" : "Disconnected"} · Game {snapshot.gameDetected ? "Detected" : "Not detected"}
+        {apNotice && <span>{apNotice} · </span>}SNI {sniConnected ? "Connected" : "Disconnected"} · Game {snapshot.gameDetected ? "Detected" : "Not detected"}
         {snapshot.sni.devices.length > 1 && <select aria-label="Inventory SNI device" value={snapshot.sni.attachedDevice ?? ""}
           onChange={event => selectDevice(event.target.value)}>{snapshot.sni.devices.map(device => <option key={device} value={device}>{device}</option>)}</select>}
       </div>}

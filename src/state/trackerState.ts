@@ -8,6 +8,8 @@ export type CheckRamState = Record<LocationId, boolean | null>;
 export type InventoryRamState = Record<InventoryId, InventoryValue | null>;
 
 export interface RamState {
+  // AP stage one deliberately makes no standalone reachability assumptions.
+  logicProfile?: "ap-local" | "unverified";
   checks: CheckRamState;
   inventory: InventoryRamState;
   orbs: OrbRamState;

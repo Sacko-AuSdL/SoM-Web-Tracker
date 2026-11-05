@@ -57,6 +57,7 @@ export interface LocationEventDiagnostic {
 
 export interface LocationDiagnostic {
   id: string;
+  apRewardIds?: readonly number[];
   events: readonly LocationEventDiagnostic[];
   error: string | null;
 }

@@ -80,6 +80,7 @@ function evaluateRequirementGate(context: LogicContext, requirement: Exclude<Orb
   return hasRole(context, "sprite") ? "passable" : "blocked";
 }
 export function evaluateOrbGate(context: LogicContext, id: OrbId): OrbGateStatus {
+  if (context.ram.logicProfile) return "unknown";
   const requirement = context.world.orbs[id];
   if (requirement.kind !== "unknown") return evaluateRequirementGate(context, requirement);
   if (!id.startsWith("gp_orb")) return "unknown";
@@ -192,6 +193,8 @@ function evaluateTiers(tiers: SourceRule["accessTiers"], context: LogicContext):
 }
 
 export function evaluateCheck(id: LocationId, context: LogicContext, manual: PersistentManualState): CheckReachability {
+  if (context.ram.logicProfile) return { visible: id !== "sandship-captain", access: "unknown",
+    complete: deriveEffectiveCheckState(id, context.ram, manual).complete };
   if (id === "sandship-captain") {
     // The Kakkara route includes the normal boss challenge, with no extra item
     // dependency. Already defeating it is not a logical access requirement.

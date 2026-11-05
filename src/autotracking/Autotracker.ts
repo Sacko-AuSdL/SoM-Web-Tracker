@@ -1,3 +1,5 @@
+import { detectRomProfile, type RomProfile } from "./apRom";
+import { ApLocationAutotracker } from "./ApLocationAutotracker";
 import { INVENTORY_DEFINITIONS } from "../data/inventoryDefinitions";
 import { LOCATION_DEFINITIONS } from "../data/locationDefinitions";
 import type { InventoryDiagnostic, LocationDiagnostic } from "../domain/tracker";
@@ -5,12 +7,13 @@ import { emptyRamState, type RamState } from "../state/trackerState";
 import { InventoryAutotracker } from "./InventoryAutotracker";
 import { OrbAutotracker, type OrbDiagnostic } from "./OrbAutotracker";
 import type { OrbId } from "../domain/orbs";
-import { LocationAutotracker } from "./LocationAutotracker";
+import { LocationAutotracker, type LocationPollResult } from "./LocationAutotracker";
 import { SandshipAutotracker } from "./SandshipAutotracker";
 import { detectSecretOfMana, type GameDetectionResult } from "./potosEvent";
 import { SniClient, type SniStatus } from "./SniClient";
 
 export interface AutotrackerSnapshot {
+  romProfile?: RomProfile;
   sni: SniStatus;
   gameDetected: boolean;
   game: GameDetectionResult | null;
@@ -31,6 +34,7 @@ export class Autotracker {
   private readonly client: SniClient;
   private readonly locationTracker: LocationAutotracker;
   private readonly inventoryTracker: InventoryAutotracker;
+  private readonly apLocationTracker: ApLocationAutotracker;
   private readonly orbTracker: OrbAutotracker;
   private readonly sandshipTracker: SandshipAutotracker;
   private readonly listeners = new Set<Listener>();
@@ -46,6 +50,7 @@ export class Autotracker {
     this.client = new SniClient(endpoint);
     this.locationTracker = new LocationAutotracker(this.client, LOCATION_DEFINITIONS);
     this.inventoryTracker = new InventoryAutotracker(this.client, INVENTORY_DEFINITIONS);
+    this.apLocationTracker = new ApLocationAutotracker(this.client);
     this.orbTracker = new OrbAutotracker(this.client);
     this.sandshipTracker = new SandshipAutotracker(this.client);
     this.snapshot = {
@@ -61,7 +66,7 @@ export class Autotracker {
       ...this.snapshot,
       sni: this.client.getStatus(),
       game: this.snapshot.game ? { ...this.snapshot.game, characterFlags: [...this.snapshot.game.characterFlags] as [number, number, number] } : null,
-      ram: { checks: { ...this.snapshot.ram.checks }, inventory: { ...this.snapshot.ram.inventory }, orbs: { ...this.snapshot.ram.orbs }, sandship: { ...this.snapshot.ram.sandship } },
+      ram: { ...this.snapshot.ram, checks: { ...this.snapshot.ram.checks }, inventory: { ...this.snapshot.ram.inventory }, orbs: { ...this.snapshot.ram.orbs }, sandship: { ...this.snapshot.ram.sandship } },
       locations: { ...this.snapshot.locations }, inventory: { ...this.snapshot.inventory },
       orbs: { ...this.snapshot.orbs },
       subsystemErrors: { ...this.snapshot.subsystemErrors },
@@ -118,38 +123,54 @@ export class Autotracker {
     this.pollInProgress = true;
     try {
       const game = await detectSecretOfMana(this.client);
+      const detectedProfile = await detectRomProfile(this.client);
+      // A temporary read failure must not discard this slot's manual session.
+      // It still disables RAM mappings until the signature is verified again.
+      const romProfile = detectedProfile.kind === "unverified" && detectedProfile.error.startsWith("ROM profile unavailable")
+        && this.snapshot.romProfile && "identity" in this.snapshot.romProfile
+        ? { ...detectedProfile, identity: this.snapshot.romProfile.identity } : detectedProfile;
+      const changedProfile = JSON.stringify(romProfile) !== JSON.stringify(this.snapshot.romProfile);
+      if (changedProfile) this.locationTracker.resetSession();
+      const previousRam = changedProfile ? emptyRamState() : this.snapshot.ram;
+      const logicProfile = romProfile.kind === "ap" ? "ap-local" as const : romProfile.kind === "unverified" ? "unverified" as const : undefined;
       if (!game.detected) {
         this.locationTracker.resetSession();
-        this.update({ gameDetected: false, game, ram: emptyRamState(),
+        this.update({ romProfile, gameDetected: false, game, ram: { ...emptyRamState(), logicProfile },
           locations: this.locationTracker.getSnapshot().diagnostics, inventory: {},
           orbs: {}, subsystemErrors: { locations: null, inventory: null, orbs: null },
           lastPollAt: new Date().toISOString(), error: null });
         return;
       }
 
-      const sandshipPromise = this.sandshipTracker.poll();
+      const verified = romProfile.kind !== "unverified";
+      const sandshipPromise = romProfile.kind === "standalone" ? this.sandshipTracker.poll()
+        : Promise.resolve({ ...emptyRamState().sandship, supported: false });
       const [locations, inventory, orbs, sandship] = await Promise.allSettled([
-        sandshipPromise.then((feature) => this.locationTracker.poll(feature.supported === true)),
-        this.inventoryTracker.poll(), this.orbTracker.poll(), sandshipPromise,
+        romProfile.kind === "ap" ? this.apLocationTracker.poll() : romProfile.kind === "standalone"
+          ? sandshipPromise.then((feature) => this.locationTracker.poll(feature.supported === true))
+          : Promise.resolve<LocationPollResult>({ checks: emptyRamState().checks, diagnostics: {} }),
+        verified ? this.inventoryTracker.poll() : Promise.resolve({ values: emptyRamState().inventory, diagnostics: {} }),
+        verified ? this.orbTracker.poll() : Promise.resolve<Awaited<ReturnType<OrbAutotracker["poll"]>>>({ values: emptyRamState().orbs, diagnostics: {} }), sandshipPromise,
       ]);
       this.update({
-        gameDetected: true, game,
+        romProfile, gameDetected: true, game,
         ram: {
-          checks: locations.status === "fulfilled" ? locations.value.checks as RamState["checks"] : this.snapshot.ram.checks,
-          inventory: inventory.status === "fulfilled" ? inventory.value.values as RamState["inventory"] : this.snapshot.ram.inventory,
+          logicProfile,
+          checks: locations.status === "fulfilled" ? locations.value.checks as RamState["checks"] : previousRam.checks,
+          inventory: inventory.status === "fulfilled" ? inventory.value.values as RamState["inventory"] : previousRam.inventory,
           orbs: orbs.status === "fulfilled" ? orbs.value.values : emptyRamState().orbs,
           sandship: sandship.status === "fulfilled" ? sandship.value : { ...emptyRamState().sandship, error: rejectionMessage(sandship) },
         },
         locations: locations.status === "fulfilled" ? locations.value.diagnostics : this.snapshot.locations,
         inventory: inventory.status === "fulfilled" ? inventory.value.diagnostics : this.snapshot.inventory,
         orbs: orbs.status === "fulfilled" ? orbs.value.diagnostics : {},
-        subsystemErrors: { locations: rejectionMessage(locations), inventory: rejectionMessage(inventory),
+        subsystemErrors: { locations: romProfile.kind === "unverified" ? romProfile.error : locations.status === "fulfilled" ? Object.values(locations.value.diagnostics).find(entry => entry.error && entry.apRewardIds?.length)?.error ?? null : rejectionMessage(locations), inventory: rejectionMessage(inventory),
           orbs: orbs.status === "fulfilled" ? Object.values(orbs.value.diagnostics).find((entry) => entry.error)?.error ?? null : rejectionMessage(orbs) },
         lastPollAt: new Date().toISOString(), error: null,
       });
     } catch (error) {
       this.locationTracker.resetSession();
-      this.update({ gameDetected: false, game: null, ram: emptyRamState(),
+      this.update({ gameDetected: false, game: null, ram: { ...emptyRamState(), logicProfile: this.snapshot.ram.logicProfile },
         orbs: {},
         locations: this.locationTracker.getSnapshot().diagnostics, inventory: {},
         lastPollAt: new Date().toISOString(), error: errorMessage(error) });
@@ -157,11 +178,11 @@ export class Autotracker {
   }
 
   private async pollExecutionPointer(): Promise<void> {
-    if (this.executionPointerPollInProgress || this.client.getStatus().phase !== "attached" || !this.snapshot.gameDetected) return;
+    if (this.snapshot.romProfile?.kind !== "standalone" || this.executionPointerPollInProgress || this.client.getStatus().phase !== "attached" || !this.snapshot.gameDetected) return;
     this.executionPointerPollInProgress = true;
     try {
       const locations = await this.locationTracker.pollExecutionPointer();
-      if (locations) this.update({ ram: { ...this.snapshot.ram, checks: locations.checks as RamState["checks"] }, locations: locations.diagnostics });
+      if (locations && this.snapshot.romProfile?.kind === "standalone") this.update({ ram: { ...this.snapshot.ram, checks: locations.checks as RamState["checks"] }, locations: locations.diagnostics });
     } catch (error) {
       this.update({ subsystemErrors: { ...this.snapshot.subsystemErrors, locations: errorMessage(error) } });
     } finally { this.executionPointerPollInProgress = false; }
@@ -169,7 +190,7 @@ export class Autotracker {
 
   private resetRuntimeState(): void {
     this.locationTracker.resetSession();
-    this.update({ gameDetected: false, game: null, ram: emptyRamState(),
+    this.update({ gameDetected: false, game: null, ram: { ...emptyRamState(), logicProfile: this.snapshot.ram.logicProfile },
       locations: this.locationTracker.getSnapshot().diagnostics, inventory: {},
       orbs: {}, subsystemErrors: { locations: null, inventory: null, orbs: null } });
   }

@@ -14,6 +14,8 @@ installation of the tracker.** No ROM, emulator or SNI installation is bundled.
 - Normal, Compact and Square inventory layouts, independent full-page Broadcast
   presentation, and an inventory-only pop-out window.
 - Local SNI autotracking with manual tracking as a fallback.
+- Automatic local tracking for the audited SoM Archipelago ROM format; keep
+  your usual AP client running. No second AP login or server port is needed.
 - Randomizer Settings String import, Crystal Orbs, Cannon Travel and Kakkara Start.
 - Compatible Sandship builds: one Captain prize check, plus a separate Morie hint.
 - Grand Palace hint knowledge, Mana Tree Revival counter and scoped resets.
@@ -66,8 +68,9 @@ See [Broadcast and pop-out details](docs/broadcast-and-popout.md) for tested siz
 synchronization boundaries and OBS setup notes.
 
 Progress/configuration stays in this browser, not in a cloud account. Use
-**New Seed Reset** when changing seeds; the tracker does not automatically keep
-separate profiles for each ROM. Localhost and the public site have separate storage.
+**New Seed Reset** when changing standalone seeds. Supported AP ROMs automatically
+isolate progress/configuration by embedded AP seed and player identity; standalone
+ROMs retain the existing single profile. Localhost and the public site have separate storage.
 
 In **Settings**, each reset asks for confirmation:
 
@@ -80,6 +83,14 @@ Resets preserve layout/connection preferences and do not reset live emulator RAM
 See the [technical reference](docs/technical-reference.md) for exact boundaries.
 
 ## SNI autotracking setup
+
+**Archipelago:** start your normal SoM AP client, SNI and emulator, then open the
+tracker. **AP ROM detected – local tracking** means local RAM tracking, not an
+AP server connection. Inventory follows actual in-game acquisition. Reachability
+is unknown in this first stage; the displayed 76 physical checks are not the AP
+room's active reward count. Unsupported signatures show a compatibility warning.
+See [Archipelago support and limitations](docs/archipelago.md), including what a
+future optional server connection would provide and the live-test checklist.
 
 1. Install [SNI](https://github.com/alttpo/sni/releases) and start it.
 2. Start your supported emulator with your own Open Mode ROM. For Snes9x,

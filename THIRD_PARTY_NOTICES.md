@@ -26,6 +26,16 @@ and `source/provenance.json`. No wholesale Randomizer source was copied.
 Dependency packages retain their respective licenses supplied with those
 packages. `package-lock.json` records their versions.
 
+## Archipelago protocol mappings
+
+The AP-specific fixed location table is informed by black-sliver and contributors'
+MIT-licensed ap-soeclient. Its notice is retained in
+[public/AP_CLIENT_LICENSE.txt](public/AP_CLIENT_LICENSE.txt). The AP Randomizer
+fork and APWorld provide protocol/event identities; pinned sources, licenses and
+synthetic signature-fixture provenance are listed in
+[docs/archipelago.md](docs/archipelago.md). Neither upstream project is bundled
+as a runtime dependency or modified here.
+
 ## Manaspace
 
 **Manaspace**, by codeman38 / zone38, is bundled as `public/fonts/manaspc.ttf`.

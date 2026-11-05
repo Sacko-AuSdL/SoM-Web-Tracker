@@ -37,6 +37,12 @@ export function DebugPanel({ snapshot, context, onClose }: DebugPanelProps) {
           <dt>Device</dt><dd>{snapshot.sni.attachedDevice ?? "—"}</dd>
           <dt>Info</dt><dd>{snapshot.sni.serverInfo.join(" | ") || "—"}</dd>
           <dt>Game detected</dt><dd>{String(snapshot.gameDetected)}</dd>
+          <dt>ROM tracking profile</dt><dd>{snapshot.romProfile?.kind ?? "standalone"}</dd>
+          {snapshot.romProfile?.kind === "ap" && <>
+            <dt>AP seed / player</dt><dd>{snapshot.romProfile.seed} / {snapshot.romProfile.player}</dd>
+            <dt>AP source</dt><dd>Local RAM only; server connectivity and active AP location set are unknown. Reachability is not evaluated.</dd>
+          </>}
+          {snapshot.romProfile?.kind === "unverified" && <><dt>ROM compatibility error</dt><dd>{snapshot.romProfile.error}</dd></>}
           <dt>Current map</dt><dd>{hex(snapshot.game?.currentMap, 4)}</dd>
           <dt>NMI byte</dt><dd>{hex(snapshot.game?.nmiFirstByte)}</dd>
           <dt>Character flags</dt><dd>{snapshot.game?.characterFlags.join(", ") ?? "—"}</dd>
@@ -65,6 +71,7 @@ export function DebugPanel({ snapshot, context, onClose }: DebugPanelProps) {
               <summary>{location.name} <code>{location.id}</code>{diagnostic?.error && <span className="error-marker">Error</span>}</summary>
               <dl className="debug-grid">
                 <dt>Stable ID</dt><dd>{location.id}</dd>
+                {diagnostic?.apRewardIds && <><dt>AP reward IDs (local RAM)</dt><dd>{diagnostic.apRewardIds.join(", ")}</dd></>}
                 <dt>Source / legacy path</dt><dd>{location.legacyPath}</dd>
                 <dt>Completion</dt><dd>{diagnosticValue(snapshot.ram.checks[location.id])}</dd>
                 <dt>Error</dt><dd>{diagnostic?.error ?? "—"}</dd>
