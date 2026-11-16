@@ -160,7 +160,7 @@ export function loadWorldState(storage: Storage): WorldState {
       reviveSeedRange: validSeedRange(s.reviveSeedRange) ? { min: s.reviveSeedRange.min, max: s.reviveSeedRange.max } : null,
       orbMode: s.orbMode === "mixed" || s.orbMode === "weapon-only" ? s.orbMode : "magic-only",
       cannonMode: s.cannonMode === "open" || s.cannonMode === "shuffle" || s.cannonMode === "chaos" ? s.cannonMode : "vanilla",
-      startingLocation: s.startingLocation === "kakkara" ? "kakkara" : "default",
+      startingLocation: s.startingLocation === "kakkara" || s.startingLocation === "iceCountry" || s.startingLocation === "southtown" ? s.startingLocation : "default",
       startingCharacter: CHARACTERS.includes(s.startingCharacter as Character) || s.startingCharacter === "unresolved" ? s.startingCharacter : "boy",
       resolvedStartingCharacter: CHARACTERS.includes(s.resolvedStartingCharacter as Character) ? s.resolvedStartingCharacter : null,
       partyMode: Object.hasOwn(PARTY_MODES, s.partyMode ?? "") ? s.partyMode : "find-both-level-1",

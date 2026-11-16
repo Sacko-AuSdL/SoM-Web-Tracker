@@ -16,7 +16,7 @@ installation of the tracker.** No ROM, emulator or SNI installation is bundled.
 - Local SNI autotracking with manual tracking as a fallback.
 - Automatic local tracking for the audited SoM Archipelago ROM format; keep
   your usual AP client running. No second AP login or server port is needed.
-- Randomizer Settings String import, Crystal Orbs, Cannon Travel and Kakkara Start.
+- Randomizer Settings String import, Crystal Orbs, Cannon Travel and Default/Kakkara/Ice Country/Southtown starts.
 - Compatible Sandship builds: one Captain prize check, plus a separate Morie hint.
 - Grand Palace hint knowledge, Mana Tree Revival counter and scoped resets.
 
@@ -172,3 +172,6 @@ respective rights holders and are **not covered by this repository's MIT license
 This unofficial project is not affiliated with or endorsed by Square Enix.
 These notices do not grant ownership or redistribution rights to game artwork.
 See [third-party notices](THIRD_PARTY_NOTICES.md) and [provenance](source/provenance.json).
+
+See [starting locations and travel rules](docs/starting-locations.md) for exact
+Settings String values, activation conditions and source-backed route behavior.

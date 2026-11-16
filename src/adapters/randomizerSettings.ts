@@ -1,3 +1,4 @@
+import { START_LABELS } from "../domain/cannons";
 import { CHARACTERS, emptyWorldState, setOrbMode, type Character, type WorldSettings, type WorldState } from "../state/worldState";
 import { allowedRevivalCounts, MANA_SEED_MIN, MANA_SEED_MAX } from "../domain/revival";
 
@@ -32,7 +33,7 @@ export function parseRandomizerSettings(raw: string): ParsedRandomizerSettings {
   // StringValueSettings.getBool accepts case-insensitive true strings.
   if (entries.has("opFlammieDrumInLogic")) entries.set("opFlammieDrumInLogic", entries.get("opFlammieDrumInLogic")!.toLowerCase());
   enumValue("opFlammieDrumInLogic", { yes: "random", true: "random", "1": "random", no: "normal", false: "normal", "0": "normal" }, (v) => { settings.drumLogic = v; });
-  enumValue("opStartingLocation", { default: "default", kakkara: "kakkara" }, (v) => { settings.startingLocation = v; });
+  enumValue("opStartingLocation", { default: "default", kakkara: "kakkara", iceCountry: "iceCountry", southtown: "southtown" }, (v) => { settings.startingLocation = v; });
   enumValue("opStartChar", { boy: "boy", girl: "girl", sprite: "sprite", random: "unresolved" }, (v) => { settings.startingCharacter = v; });
   enumValue("opCharacters", { findbothL1: "find-both-level-1", findbothCL: "find-both-current", startboth: "start-both",
     start1only: "start-one-only", start1find1: "start-one-find-one", find1L1: "find-one-level-1", find1CL: "find-one-current", none: "solo" },
@@ -71,8 +72,8 @@ export function parseRandomizerSettings(raw: string): ParsedRandomizerSettings {
   const recognized = new Set(["version", "mode", "crystalOrbWeaponBreaking", "cannonTravelRandomization", "opFlammieDrumInLogic",
     "opStartingLocation", "opStartChar", "opCharacters", "spoilerLog", "opStartGold", "opLogic", "opGoal", "opNumSeeds", "opMinSeeds", "opMaxSeeds", "opBoyRole", "opGirlRole", "opSpriteRole", "spellShuffle"]);
   for (const key of entries.keys()) if (!recognized.has(key)) warning(`${key} is not imported; use manual controls for any tracker-relevant effect.`);
-  if (settings.startingLocation === "kakkara" && settings.drumLogic !== "random")
-    warning("Kakkara is selected but inactive: the source requires Flammie Drum in logic. Effective start is Default.");
+  if (settings.startingLocation !== "default" && settings.drumLogic !== "random")
+    warning(`${START_LABELS[settings.startingLocation]} is selected but inactive: the source requires Flammie Drum in logic. Effective start is Default.`);
   return { settings: diagnostics.some((d) => d.level === "error") ? null : settings, diagnostics, sourceVersion };
 }
 

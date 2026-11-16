@@ -33,6 +33,17 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); });
 const url = (view: string) => window.history.replaceState(null, "", `/SoM-Web-Tracker/?view=${view}`);
 const broadcast = () => screen.getByRole("button", { name: "Broadcast presentation" });
+it("manual selector exposes all four starts and immediately recalculates the effective start", () => {
+  render(<App />); fireEvent.click(screen.getByRole("button",{name:"Settings"}));
+  fireEvent.change(screen.getByLabelText("Flammie Drum"),{target:{value:"random"}});
+  for(const [value,label] of [["default","Default"],["kakkara","Kakkara"],["iceCountry","Ice Country"],["southtown","Southtown"]]) {
+    fireEvent.change(screen.getByLabelText("Starting Location"),{target:{value}});
+    expect(loadWorldState(localStorage).settings.startingLocation).toBe(value);
+    expect(screen.getByText(new RegExp(`Effective start: ${label}`))).toBeDefined();
+  }
+  fireEvent.change(screen.getByLabelText("Flammie Drum"),{target:{value:"normal"}});
+  expect(screen.getByText(/Effective start: Default/)).toBeDefined();
+});
 
 const apProfile = (seed = "AP seed", player = "Player") => ({kind:"ap" as const,seed,player,identity:JSON.stringify(["Secret of Mana",seed,player])});
 it.each(["normal","broadcast","inventory-popout"])("AP local tracking preserves %s view, N/C/S, status and independent inventory interactions", view => {

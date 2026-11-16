@@ -1,3 +1,4 @@
+import { START_LABELS } from "../domain/cannons";
 import type { SniStatus } from "../autotracking/SniClient";
 import type { CrystalOrbMode } from "../domain/orbs";
 import type { Character, WorldSettings, WorldState } from "../state/worldState";
@@ -77,7 +78,7 @@ export function SettingsPanel({ sni, onSelectDevice, world, onUpdateSetting, onS
               <option value="vanilla">Vanilla</option><option value="open">Open</option><option value="shuffle">Shuffle</option><option value="chaos">Chaos</option>
             </select></label>
             <label>Starting Location<select value={world.settings.startingLocation} onChange={(event) => onUpdateSetting("startingLocation", event.target.value as WorldSettings["startingLocation"])}>
-              <option value="default">Default</option><option value="kakkara">Kakkara</option>
+              {Object.entries(START_LABELS).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
             </select></label>
             <label>Starting Character<select value={world.settings.startingCharacter} onChange={(event) => onUpdateSetting("startingCharacter", event.target.value as WorldSettings["startingCharacter"])}>
               {CHARACTERS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}<option value="unresolved">Random · seed identity unresolved</option>
@@ -102,8 +103,8 @@ export function SettingsPanel({ sni, onSelectDevice, world, onUpdateSetting, onS
           </div>
           {world.settings.goal === "revive" && <p className="settings-hint">Resolve the required Mana Seed count directly at the Inventory counter. Unknown / Reset restores the imported requirement.</p>}
           {world.settings.spellShuffle !== "off" && <p className="settings-hint">Spell Shuffle: {world.settings.spellShuffle}. Seed-specific Orb-compatible spell assignments are not encoded in the Settings String; uncleared magic gates may remain unknown.</p>}
-          <p className="settings-hint">Effective start: {effectiveStartingLocation(world.settings) === "kakkara" ? "Kakkara" : "Default"}.
-            Kakkara requires Flammie Drum in logic. Open: deterministic routes; Shuffle/Chaos: enter known routes on the map.</p>
+          <p className="settings-hint">Effective start: {START_LABELS[effectiveStartingLocation(world.settings)]}.
+            Alternate starts require Flammie Drum in logic. Open: deterministic routes; Shuffle/Chaos: enter known routes on the map.</p>
           <div className="slot-role-settings">{CHARACTERS.map((slot) => <label key={slot}>{slot} role
             <select value={isRoleRandomized(world, slot) ? "random" : `OG${world.settings.fixedRoles[slot] ?? slot}`}
               onChange={(event) => {

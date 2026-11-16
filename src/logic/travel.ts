@@ -1,15 +1,16 @@
-import { cannonNetwork, CANNON_OFFICE_BY_ID, CANNON_TARGET_BY_ID, type RegionId } from "../domain/cannons";
+import { cannonNetwork, CANNON_OFFICE_BY_ID, CANNON_TARGET_BY_ID, type StartingLocation, type RegionId } from "../domain/cannons";
 import type { WorldSettings, WorldState } from "../state/worldState";
 
 export type TravelAccess = "unreachable" | "unknown" | "reachable";
-export function effectiveStartingLocation(settings: WorldSettings): "default" | "kakkara" {
-  return settings.startingLocation === "kakkara" && settings.drumLogic === "random" ? "kakkara" : "default";
+export function effectiveStartingLocation(settings: WorldSettings): StartingLocation {
+  return settings.drumLogic === "random" ? settings.startingLocation : "default";
 }
 export function usesRegionTravel(settings: WorldSettings): boolean {
-  return settings.cannonMode !== "vanilla" || effectiveStartingLocation(settings) === "kakkara";
+  return settings.cannonMode !== "vanilla" || effectiveStartingLocation(settings) !== "default";
 }
 export function initialRegions(settings: WorldSettings): readonly RegionId[] {
-  return [effectiveStartingLocation(settings) === "kakkara" ? "kakkara" : "potos"];
+  const regions: Record<StartingLocation, RegionId> = { default: "potos", kakkara: "kakkara", iceCountry: "iceCountry", southtown: "empire" };
+  return [regions[effectiveStartingLocation(settings)]];
 }
 export function reachableRegions(world: WorldState, hasFlammie: boolean, upperLandGate: TravelAccess): Record<RegionId, TravelAccess> {
   const regions: Record<RegionId, TravelAccess> = {
