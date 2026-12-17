@@ -17,7 +17,9 @@ export function allowedRevivalCounts(settings: WorldSettings): number[] {
 }
 export function revivalRequiredCount(world: WorldState): number | null {
   const range = world.settings.reviveSeedRange;
-  return world.manualReviveSeedCount ?? world.settings.reviveSeedCount ?? (range && range.min === range.max ? range.min : null);
+  const manual = world.manualReviveSeedCount;
+  const validManual = manual !== null && (!range || (manual >= range.min && manual <= range.max));
+  return (validManual ? manual : null) ?? world.settings.reviveSeedCount ?? (range && range.min === range.max ? range.min : null);
 }
 export function revivalRequirementLabel(world: WorldState): string {
   const count = revivalRequiredCount(world), range = world.settings.reviveSeedRange;

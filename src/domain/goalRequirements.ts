@@ -24,7 +24,7 @@ export function mandatoryProgress(world: WorldState, ram: RamState, manual: Read
   const count = config?.mode === "specific" ? seeds.length : config?.mode === "random" ? config.count ?? world.manualMandatoryCount ?? null : 0;
   const missing = seeds.filter(seed => !acquired(seed));
   const collected = MANDATORY_SEEDS.filter(acquired).length;
-  const resolved = !(config?.mode === "specific" && count === 0) && count !== null && seeds.length === count && (total === null || count <= total);
+  const resolved = revivalSettingsError(world.settings) === null && count !== null && seeds.length === count && (total === null || count <= total);
   return { seeds, count, missing, collected, resolved, satisfied: resolved && !missing.length && total !== null && collected >= total };
 }
 
@@ -33,7 +33,7 @@ export function revivalSettingsError(settings: Pick<WorldSettings, "reviveSeedCo
   if (!mandatory || mandatory.mode === "none") return null;
   const count = mandatory.mode === "specific" ? mandatory.seeds.length : mandatory.count;
   if (count === null) return null;
-  if (count === 0) return "Choose at least one mandatory seed, or select None.";
+  if (count === 0) return "Specific mandatory mode has no selected seeds.";
   const minimum = settings.reviveSeedCount ?? settings.reviveSeedRange?.min ?? MANA_SEED_MIN;
   return count > minimum ? `The ${count} mandatory seeds exceed the minimum required total of ${minimum}.` : null;
 }

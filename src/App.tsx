@@ -1,3 +1,4 @@
+import { MANA_SEED_MIN, MANA_SEED_MAX } from "./domain/revival";
 import { scopedStorage, scopedKey, trackingScope, loadProfileWorldState, emptyProfileWorldState } from "./state/trackingScope";
 import { useEffect, useMemo, useState } from "react";
 import { Autotracker, type AutotrackerSnapshot } from "./autotracking/Autotracker";
@@ -135,7 +136,10 @@ function TrackerSession({ snapshot, scope }: { snapshot: AutotrackerSnapshot; sc
     setWorld((current) => ({ ...current,
       ...((key === "goal" && current.settings.goal !== value) || key === "weaponMaster" ? { manualWeaponTarget: undefined } : {}),
       ...(key === "goal" && current.settings.goal !== value ? { manualMandatoryCount: undefined, manualMandatorySeeds: undefined } : {}),
+      ...(key === "reviveSeedCount" ? { manualReviveSeedCount: null } : {}),
       settings: { ...current.settings, [key]: value,
+      ...(key === "reviveSeedCount" ? { reviveSeedRange: value === null
+        ? current.settings.reviveSeedRange ?? { min: MANA_SEED_MIN, max: MANA_SEED_MAX } : null } : {}),
       ...(key === "startingCharacter" || key === "partyMode" || key === "resolvedStartingCharacter" ? { additionalCharacter: null } : {}),
       ...(key === "startingLocation" ? { resolvedStartingLocation: null } : {}),
       ...(key === "startingCharacter" ? { resolvedStartingCharacter: null } : {}),

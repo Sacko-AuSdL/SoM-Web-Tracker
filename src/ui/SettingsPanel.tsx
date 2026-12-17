@@ -119,10 +119,7 @@ export function SettingsPanel({ sni, onSelectDevice, world, onUpdateSetting, onS
               {FORGE_WEAPONS.map(weapon => <option key={weapon} value={weapon}>{weapon}</option>)}
             </select></label>}
           </div>}
-          {world.settings.goal === "revive" && <RevivalSettings
-            key={JSON.stringify([world.settings.reviveSeedCount, world.settings.reviveSeedRange, world.settings.mandatorySeeds])}
-            settings={world.settings}
-            onApply={settings => onImportSettings({ settings, diagnostics: [], sourceVersion: null })} />}
+          {world.settings.goal === "revive" && <RevivalSettings settings={world.settings} onUpdateSetting={onUpdateSetting} />}
           {world.settings.spellShuffle !== "off" && <p className="settings-hint">Spell Shuffle: {world.settings.spellShuffle}. Seed-specific Orb-compatible spell assignments are not encoded in the Settings String; uncleared magic gates may remain unknown.</p>}
           <p className="settings-hint">Effective start: {effectiveStart ? START_LABELS[effectiveStart] : "Unknown"}.
             Alternate starts require Flammie Drum in logic. Open: deterministic routes; Shuffle/Chaos: enter known routes on the map.</p>
@@ -179,43 +176,34 @@ export function SettingsPanel({ sni, onSelectDevice, world, onUpdateSetting, onS
 }
 
 const seedCounts = Array.from({ length: MANA_SEED_MAX - MANA_SEED_MIN + 1 }, (_, index) => MANA_SEED_MIN + index);
-function RevivalSettings({ settings, onApply }: {
-  settings: WorldSettings; onApply: (settings: WorldSettings) => void;
+function RevivalSettings({ settings, onUpdateSetting }: {
+  settings: WorldSettings; onUpdateSetting: SettingsPanelProps["onUpdateSetting"];
 }) {
-  const [total, setTotal] = useState(settings.reviveSeedCount);
-  const [range, setRange] = useState(settings.reviveSeedRange ?? { min: MANA_SEED_MIN, max: MANA_SEED_MAX });
-  const [mandatory, setMandatory] = useState<MandatoryRequirements>(settings.mandatorySeeds ?? { mode: "none", count: null, seeds: [] });
-  const next = {
-    ...settings,
-    reviveSeedCount: total,
-    reviveSeedRange: total === null ? range : null,
-    mandatorySeeds: {
-      mode: mandatory.mode,
-      count: mandatory.mode === "random" ? mandatory.count : null,
-      seeds: mandatory.mode === "specific" ? mandatory.seeds : [],
-    },
-  };
-  const error = revivalSettingsError(next);
+  const total = settings.reviveSeedCount;
+  const range = settings.reviveSeedRange ?? { min: MANA_SEED_MIN, max: MANA_SEED_MAX };
+  const mandatory: MandatoryRequirements = settings.mandatorySeeds ?? { mode: "none", count: null, seeds: [] };
+  const editingEmptySpecific = mandatory.mode === "specific" && mandatory.seeds.length === 0;
+  const error = editingEmptySpecific ? null : revivalSettingsError(settings);
   const options = (counts = seedCounts) => counts.map(count => <option key={count} value={count}>{count}</option>);
   return <section aria-label="Mana Tree Revival settings">
     <div className="slot-role-settings">
-      <label>Required seed total<select value={total ?? "random"} onChange={event => setTotal(event.target.value === "random" ? null : Number(event.target.value))}>
+      <label>Required seed total<select value={total ?? "random"} onChange={event => onUpdateSetting("reviveSeedCount", event.target.value === "random" ? null : Number(event.target.value))}>
         {options()}<option value="random">Random range</option>
       </select></label>
       {total === null && <>
-        <label>Minimum seed total<select value={range.min} onChange={event => setRange({ ...range, min: Number(event.target.value) })}>
+        <label>Minimum seed total<select value={range.min} onChange={event => onUpdateSetting("reviveSeedRange", { ...range, min: Number(event.target.value) })}>
           {options(seedCounts.filter(count => count <= range.max))}
         </select></label>
-        <label>Maximum seed total<select value={range.max} onChange={event => setRange({ ...range, max: Number(event.target.value) })}>
+        <label>Maximum seed total<select value={range.max} onChange={event => onUpdateSetting("reviveSeedRange", { ...range, max: Number(event.target.value) })}>
           {options(seedCounts.filter(count => count >= range.min))}
         </select></label>
       </>}
       <label>Mandatory Mana Seeds<select value={mandatory.mode}
-        onChange={event => setMandatory({ ...mandatory, mode: event.target.value as MandatoryRequirements["mode"] })}>
+        onChange={event => onUpdateSetting("mandatorySeeds", { ...mandatory, mode: event.target.value as MandatoryRequirements["mode"] })}>
         <option value="none">None</option><option value="random">Random</option><option value="specific">Specific</option>
       </select></label>
-      {mandatory.mode === "random" && <label>Configured mandatory count<select value={mandatory.count ?? "random"}
-        onChange={event => setMandatory({ ...mandatory, count: event.target.value === "random" ? null : Number(event.target.value) })}>
+      {mandatory.mode === "random" && <label className="mandatory-count-setting">Mandatory Count<select value={mandatory.count ?? "random"}
+        onChange={event => onUpdateSetting("mandatorySeeds", { ...mandatory, count: event.target.value === "random" ? null : Number(event.target.value) })}>
         <option value="random">Random Count</option>{options()}
       </select></label>}
     </div>
@@ -224,11 +212,10 @@ function RevivalSettings({ settings, onApply }: {
       {MANDATORY_SEEDS.map(seed => <label key={seed}>
         <input type="checkbox" checked={mandatory.seeds.includes(seed)} onChange={event => {
           const selected = event.target.checked;
-          setMandatory(current => ({ ...current, seeds: MANDATORY_SEEDS.filter(item => item === seed ? selected : current.seeds.includes(item)) }));
+          onUpdateSetting("mandatorySeeds", { ...mandatory, seeds: MANDATORY_SEEDS.filter(item => item === seed ? selected : mandatory.seeds.includes(item)) });
         }} /> {seed === "tree" ? "Dryad" : seed}
       </label>)}
     </fieldset>}
     {error && <p role="alert">{error}</p>}
-    <button type="button" disabled={error !== null} onClick={() => onApply(next)}>Apply Revival settings</button>
   </section>;
 }
