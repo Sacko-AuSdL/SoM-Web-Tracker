@@ -34,7 +34,7 @@ installation of the tracker.** No ROM, emulator or SNI installation is bundled.
 5. Use an item's GP corner to cycle **Unknown → Required → Not Required**.
    Unknown stays visually quiet; confirmed hints show GP or struck-through GP.
    These controls do not change ownership or complete Orbs.
-6. For **Mana Tree Revival (MTR)**, click the required count beside **Mana Seeds**
+6. For **Mana Tree Revival (MTR)**, click the number in **Seeds required** below the Mana Seed icons
    in Inventory. An unresolved imported range is displayed directly (for example
    `3 / 5–7`). Choose an exact count in that range, or **Unknown / Reset** to
    restore it. Without restrictive bounds the choices are 1–8.
@@ -50,7 +50,8 @@ installation of the tracker.** No ROM, emulator or SNI installation is bundled.
   upgrade data. The corner Orb counter still shows collected Orbs.
 - For **Mana Tree Revival**, record discovered mandatory seeds using their
   corner markers. Specific requirements import automatically. Set a learned
-  mandatory count next to seed progress if the count rolled randomly.
+  mandatory count in **Seeds mandatory** if the count rolled randomly. Use the
+  Revival controls in Settings to configure either requirement without a Settings String.
 - Fully Randomized Weapon Orbs are supported through live inventory counters.
 
 See [Alpha Update 5 notes](docs/alpha-update-5.md) for compatibility and test details.

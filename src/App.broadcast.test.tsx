@@ -194,7 +194,7 @@ it("receives saved GP/MTR knowledge and manual checks through storage events usi
   const world = loadWorldState(window.localStorage); world.gpHints["element-undine"] = "not-required"; world.manualReviveSeedCount = 6;
   saveWorldState(window.localStorage, world); fireEvent(window, new StorageEvent("storage", { key: WORLD_STORAGE_KEY, storageArea: window.localStorage }));
   expect(screen.getByRole("button", { name: "Undine: not required for Grand Palace" })).toBeDefined();
-  expect(screen.getByRole("status", { name: "Mana Seeds: 0 / 6" })).toBeDefined();
+  expect(screen.getByRole("status", { name: "Seeds required: 0 / 6" })).toBeDefined();
   saveManualState(window.localStorage, { version: 1, manualCompletedChecks: ["potos-chest"] });
   fireEvent(window, new StorageEvent("storage", { key: MANUAL_STORAGE_KEY, storageArea: window.localStorage }));
   expect(feed.snapshot!.ram.checks["potos-chest"]).toBeNull();
@@ -217,9 +217,9 @@ it("keeps the MTR range dropdown, acquired seed count and three scoped resets", 
   render(<App />); const select = screen.getByRole("combobox", { name: "Required Mana Seeds" }) as HTMLSelectElement;
   expect([...select.options].map(o => o.value)).toEqual(["", "5", "6", "7"]);
   for (const name of ["Water Seed", "Earth Seed", "Wind Seed"]) fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}: not acquired`) }));
-  expect(screen.getByRole("status", { name: "Mana Seeds: 3 / 5–7" })).toBeDefined();
-  fireEvent.change(select, { target: { value: "6" } }); expect(screen.getByRole("status", { name: "Mana Seeds: 3 / 6" })).toBeDefined();
-  fireEvent.change(select, { target: { value: "" } }); expect(screen.getByRole("status", { name: "Mana Seeds: 3 / 5–7" })).toBeDefined();
+  expect(screen.getByRole("status", { name: "Seeds required: 3 / 5–7" })).toBeDefined();
+  fireEvent.change(select, { target: { value: "6" } }); expect(screen.getByRole("status", { name: "Seeds required: 3 / 6" })).toBeDefined();
+  fireEvent.change(select, { target: { value: "" } }); expect(screen.getByRole("status", { name: "Seeds required: 3 / 5–7" })).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "Settings" }));
   for (const name of ["Reset Crystal Orbs","Reset Manual Tracking","New Seed Reset"]) expect(within(screen.getByRole("region", { name: "Reset tracking" })).getByRole("button", { name })).toBeDefined();
 });
@@ -276,16 +276,17 @@ it("marks the configured Weapon Master target and leaves Any Weapon without a ta
 it("tracks multiple Random mandatory seeds and a learned count independently from ownership", () => {
   alphaSettings("opGoal=mtr opNumSeeds=2 opMtrMandatoryMode=random opMtrMandatoryCount=random");
   const app = render(<App />);
-  expect(screen.getByText("Mandatory requirements unresolved")).toBeDefined();
-  fireEvent.change(screen.getByLabelText("Mandatory count"), {target:{value:"2"}});
+  expect(screen.getByRole("status", {name: "Seeds mandatory: ? / ?"})).toBeDefined();
+  fireEvent.change(screen.getByLabelText("Required Mandatory Mana Seeds"), {target:{value:"2"}});
   for (const seed of ["Water", "Tree"]) fireEvent.click(screen.getByRole("button",{name:`${seed} Seed: Mana Tree Revival mandatory unmarked`}));
-  expect(screen.getByText(/Missing mandatory seeds/)).toBeDefined();
-  expect(screen.getByText(/discovered 2\/2/)).toBeDefined();
-  expect(screen.queryByText(/Collection requirements met/)).toBeNull();
+  const progress = () => screen.getByRole("status", {name: /Seeds mandatory/});
+  expect(progress().getAttribute("title")).toContain("Missing known seeds: water, tree");
+  expect(progress().getAttribute("aria-label")).toBe("Seeds mandatory: 0 / 2");
   app.unmount(); render(<App />);
-  expect(screen.getByText(/discovered 2\/2/)).toBeDefined();
+  expect(progress().getAttribute("title")).toContain("Discovered 2 of 2");
   for (const seed of ["Water", "Tree"]) fireEvent.click(screen.getByRole("button",{name:new RegExp(`^${seed} Seed: not acquired`)}));
-  expect(screen.getByText(/Collection requirements met/)).toBeDefined();
+  expect(progress().getAttribute("aria-label")).toBe("Seeds mandatory: 2 / 2");
+  expect(screen.getByRole("status", {name: "Seeds required: 2 / 2"}).getAttribute("title")).toContain("Collection requirements met");
   fireEvent.click(screen.getByRole("button",{name:"Settings"}));
   fireEvent.click(screen.getByRole("button",{name:"New Seed Reset"}));
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button",{name:"Confirm reset"}));
@@ -298,4 +299,61 @@ it("locks Specific mandatory seeds, and older MTR strings have no mandatory mark
   expect(screen.getByRole("button", {name:"Tree Seed: Mana Tree Revival mandatory"}).getAttribute("aria-disabled")).toBe("true");
   app.unmount(); alphaSettings("opGoal=mtr opNumSeeds=3"); render(<App />);
   expect(screen.queryByRole("button",{name:/Mana Tree Revival mandatory/})).toBeNull();
+});
+
+it.each(["normal", "broadcast"])("places compact required and mandatory counters after all eight seed icons in %s", view => {
+  if (view === "broadcast") url(view);
+  alphaSettings("opGoal=mtr opNumSeeds=6 opMtrMandatoryMode=random opMtrMandatoryCount=4");
+  feed.snapshot!.ram.inventory["seed-water"] = true;
+  render(<App />);
+  const section = screen.getByRole("region", {name: "Mana seeds"});
+  const water = within(section).getByRole("button", {name: "Water Seed: Mana Tree Revival mandatory unmarked"});
+  const required = within(section).getByRole("status", {name: "Seeds required: 1 / 6"});
+  expect(section.querySelectorAll(".item-card")).toHaveLength(8);
+  expect(section.querySelector(".item-grid")?.previousElementSibling?.tagName).toBe("H3");
+  expect(water.compareDocumentPosition(required) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(section).getByRole("status", {name: "Seeds mandatory: ? / 4"})).toBeDefined();
+  fireEvent.click(water);
+  expect(within(section).getByRole("status", {name: "Seeds mandatory: 1+ / 4"})).toBeDefined();
+  expect(within(section).queryByRole("combobox", {name: "Required Mandatory Mana Seeds"})).toBeNull();
+});
+
+it("applies validated manual Revival settings using the same state as Settings String import", () => {
+  alphaSettings("opGoal=mtr");
+  const app = render(<App />);
+  fireEvent.click(screen.getByRole("button", {name:"Settings"}));
+  const controls = () => within(screen.getByRole("region", {name: "Mana Tree Revival settings"}));
+  const select = (label: string, value: string) => fireEvent.change(controls().getByLabelText(label), {target:{value}});
+  const apply = controls().getByRole("button", {name:"Apply Revival settings"}) as HTMLButtonElement;
+  select("Required seed total", "random");
+  select("Minimum seed total", "3");
+  select("Maximum seed total", "6");
+  select("Mandatory Mana Seeds", "random");
+  select("Configured mandatory count", "4");
+  expect(apply.disabled).toBe(true);
+  expect(controls().getByRole("alert").textContent).toContain("minimum required total of 3");
+  select("Configured mandatory count", "random");
+  fireEvent.click(apply);
+  expect(screen.getByRole("status", {name:"Seeds mandatory: ? / ?"})).toBeDefined();
+
+  select("Configured mandatory count", "2");
+  fireEvent.click(controls().getByRole("button", {name:"Apply Revival settings"}));
+  const newControls = within(screen.getByRole("region", {name: "Mana Tree Revival settings"}));
+  expect(screen.getByRole("status", {name:"Seeds mandatory: ? / 2"})).toBeDefined();
+  fireEvent.change(newControls.getByLabelText("Mandatory Mana Seeds"), {target:{value:"specific"}});
+  expect((newControls.getByRole("button", {name:"Apply Revival settings"}) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(newControls.getByRole("checkbox", {name:/water/i}));
+  fireEvent.click(newControls.getByRole("checkbox", {name:"Dryad"}));
+  fireEvent.click(newControls.getByRole("button", {name:"Apply Revival settings"}));
+  const equivalent = parseRandomizerSettings("opGoal=mtr opNumSeeds=random opMinSeeds=3 opMaxSeeds=6 opMtrMandatoryMode=specific opMtrRequireWater=yes opMtrRequireDryad=yes");
+  const saved = loadWorldState(localStorage).settings;
+  expect(saved.reviveSeedRange).toEqual(equivalent.settings?.reviveSeedRange);
+  expect(saved.reviveSeedCount).toBe(equivalent.settings?.reviveSeedCount);
+  expect(saved.mandatorySeeds).toEqual(equivalent.settings?.mandatorySeeds);
+  app.unmount(); render(<App />);
+  expect(screen.getByRole("button", {name:"Tree Seed: Mana Tree Revival mandatory"}).getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(screen.getByRole("button", {name:"Settings"}));
+  fireEvent.change(screen.getByLabelText("Mandatory Mana Seeds"), {target:{value:"none"}});
+  fireEvent.click(screen.getByRole("button", {name:"Apply Revival settings"}));
+  expect(screen.queryByRole("status", {name:/Seeds mandatory/})).toBeNull();
 });

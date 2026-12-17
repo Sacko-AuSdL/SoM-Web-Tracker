@@ -43,7 +43,7 @@ it.each(["normal", "compact", "square"] as const)("GP badge is an independent cl
       onResolveRevival={(count) => setWorld((old) => setReviveSeedResolution(old, count))} />;
   }
   render(<Harness />);
-  expect(screen.getByRole("status", { name: "Mana Seeds: 3 / 5" })).toBeDefined();
+  expect(screen.getByRole("status", { name: "Seeds required: 3 / 5" })).toBeDefined();
   const badge = screen.getByRole("button", { name: "Gnome: Grand Palace hint unknown" });
   expect(badge.textContent).not.toContain("GP"); expect(badge.getAttribute("data-gp-state")).toBe("unknown");
   expect(document.querySelectorAll(".gp-badge:not(.unknown)")).toHaveLength(0);
@@ -60,20 +60,20 @@ it.each(["normal", "compact", "square"] as const)("GP badge is an independent cl
   fireEvent.mouseEnter(countPicker);
   expect(screen.queryByRole("dialog")).toBeNull(); expect(screen.queryByRole("listbox")).toBeNull();
   fireEvent.change(countPicker, { target: { value: "6" } });
-  expect(screen.getByRole("status", { name: "Mana Seeds: 3 / 6" })).toBeDefined();
+  expect(screen.getByRole("status", { name: "Seeds required: 3 / 6" })).toBeDefined();
   fireEvent.change(countPicker, { target: { value: "" } });
-  expect(screen.getByRole("status", { name: "Mana Seeds: 3 / 5" })).toBeDefined();
+  expect(screen.getByRole("status", { name: "Seeds required: 3 / 5" })).toBeDefined();
   expect(document.querySelectorAll(".gp-badge")).toHaveLength(16);
 });
 it("shows the unresolved range for random MTR, manual resolution, and no counter for other goals", () => {
   let world = applyRandomizerSettings(emptyWorldState(), parseRandomizerSettings("opGoal=mtr opNumSeeds=random"));
   const props = { world, ram: emptyRamState(), manualItems: new Set<never>(), mode: "normal" as const, onSetMode: vi.fn(), onSetRole: vi.fn(), onToggleManualItem: vi.fn() };
   const { rerender } = render(<ItemPanel {...props} />);
-  expect(screen.getByRole("status", { name: "Mana Seeds: 0 / 1–8" })).toBeDefined();
+  expect(screen.getByRole("status", { name: "Seeds required: 0 / 1–8" })).toBeDefined();
   world = setReviveSeedResolution(world, 4); rerender(<ItemPanel {...props} world={world} />);
-  expect(screen.getByRole("status", { name: "Mana Seeds: 0 / 4" })).toBeDefined();
+  expect(screen.getByRole("status", { name: "Seeds required: 0 / 4" })).toBeDefined();
   world.settings.goal = "short"; rerender(<ItemPanel {...props} world={world} />);
-  expect(screen.queryByRole("status", { name: /^Mana Seeds:/ })).toBeNull();
+  expect(screen.queryByRole("status", { name: /^Seeds required:/ })).toBeNull();
 });
 it.each([["magic-only", 8], ["weapon-only", 8]] as const)("only shows applicable GP badges in %s", (mode, count) => {
   const world = emptyWorldState(); world.settings.orbMode = mode;
@@ -92,8 +92,8 @@ it.each(["normal", "compact", "square"] as const)("MTR dropdown in %s contains o
   expect([...select.options].map((option) => option.value)).toEqual(["", "5", "6", "7", "8"]);
   expect(select.size).toBe(0); expect(select.multiple).toBe(false);
   fireEvent.change(select, { target: { value: "7" } });
-  expect(screen.getByRole("status", { name: "Mana Seeds: 0 / 7" })).toBeDefined();
+  expect(screen.getByRole("status", { name: "Seeds required: 0 / 7" })).toBeDefined();
   fireEvent.change(select, { target: { value: "" } });
-  expect(screen.getByRole("status", { name: "Mana Seeds: 0 / 5–8" })).toBeDefined();
+  expect(screen.getByRole("status", { name: "Seeds required: 0 / 5–8" })).toBeDefined();
   expect(screen.queryByRole("dialog")).toBeNull();
 });

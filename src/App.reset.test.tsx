@@ -104,7 +104,7 @@ it.each(["attached", "disconnected"] as const)("New Seed Reset %s clears options
   expect(loadManualState(window.localStorage)).toEqual(emptyManualState());
   expect(loadUiPreferences(window.localStorage)).toEqual(ui); expect(feed.snapshot!.ram).toEqual(beforeRam);
   expect(window.localStorage.getItem("connection-preferences")).toBe("preserve-connection");
-  expect(screen.queryByText(/^Mana Seeds:/)).toBeNull();
+  expect(screen.queryByText(/^Seeds required:/)).toBeNull();
 });
 
 it("persists inline MTR resolution and all GP knowledge states through actual App reload and the three reset scopes", () => {

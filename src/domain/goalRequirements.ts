@@ -1,7 +1,7 @@
 import type { RamState } from "../state/trackerState";
-import type { WorldState } from "../state/worldState";
+import type { WorldSettings, WorldState } from "../state/worldState";
 import type { InventoryId } from "../data/inventoryDefinitions";
-import { revivalRequiredCount } from "./revival";
+import { MANA_SEED_MIN, MANA_SEED_MAX, revivalRequiredCount } from "./revival";
 
 export const FORGE_WEAPONS = ["gloves", "sword", "axe", "spear", "whip", "bow", "boomerang", "javelin"] as const;
 export type ForgeWeapon = typeof FORGE_WEAPONS[number];
@@ -26,4 +26,19 @@ export function mandatoryProgress(world: WorldState, ram: RamState, manual: Read
   const collected = MANDATORY_SEEDS.filter(acquired).length;
   const resolved = !(config?.mode === "specific" && count === 0) && count !== null && seeds.length === count && (total === null || count <= total);
   return { seeds, count, missing, collected, resolved, satisfied: resolved && !missing.length && total !== null && collected >= total };
+}
+
+export function revivalSettingsError(settings: Pick<WorldSettings, "reviveSeedCount" | "reviveSeedRange" | "mandatorySeeds">): string | null {
+  const mandatory = settings.mandatorySeeds;
+  if (!mandatory || mandatory.mode === "none") return null;
+  const count = mandatory.mode === "specific" ? mandatory.seeds.length : mandatory.count;
+  if (count === null) return null;
+  if (count === 0) return "Choose at least one mandatory seed, or select None.";
+  const minimum = settings.reviveSeedCount ?? settings.reviveSeedRange?.min ?? MANA_SEED_MIN;
+  return count > minimum ? `The ${count} mandatory seeds exceed the minimum required total of ${minimum}.` : null;
+}
+
+export function allowedMandatoryCounts(world: WorldState): number[] {
+  const max = revivalRequiredCount(world) ?? world.settings.reviveSeedRange?.max ?? MANA_SEED_MAX;
+  return Array.from({ length: max }, (_, index) => index + 1);
 }

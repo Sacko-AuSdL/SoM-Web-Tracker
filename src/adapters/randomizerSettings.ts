@@ -2,7 +2,7 @@ import { START_LABELS } from "../domain/cannons";
 import { CHARACTERS, emptyWorldState, setOrbMode, type Character, type WorldSettings, type WorldState } from "../state/worldState";
 import { allowedRevivalCounts, MANA_SEED_MIN, MANA_SEED_MAX } from "../domain/revival";
 
-import { FORGE_WEAPONS, MANDATORY_SEEDS } from "../domain/goalRequirements";
+import { FORGE_WEAPONS, MANDATORY_SEEDS, revivalSettingsError } from "../domain/goalRequirements";
 
 export interface SettingsDiagnostic { level: "warning" | "error"; message: string }
 export interface ParsedRandomizerSettings { settings: WorldSettings | null; diagnostics: SettingsDiagnostic[]; sourceVersion: string | null }
@@ -64,7 +64,11 @@ export function parseRandomizerSettings(raw: string): ParsedRandomizerSettings {
         if (value === "yes") config.seeds.push(MANDATORY_SEEDS[index]);
       });
     });
-    settings.mandatorySeeds = config;
+    settings.mandatorySeeds = {
+      mode: config.mode,
+      count: config.mode === "random" ? config.count : null,
+      seeds: config.mode === "specific" ? config.seeds : [],
+    };
   }
   let seedMin = MANA_SEED_MIN, seedMax = MANA_SEED_MAX;
   enumValue("opMinSeeds", seedOptions, (v) => { seedMin = Number(v); });
@@ -81,6 +85,10 @@ export function parseRandomizerSettings(raw: string): ParsedRandomizerSettings {
     if (seedMin > seedMax) { seedMin = seedMax; warning("Revival minimum exceeds maximum; source clamps minimum to maximum."); }
     settings.reviveSeedRange = { min: seedMin, max: seedMax };
     if (seedMin !== seedMax) warning("Random Revival seed count is seed-specific; resolve it directly at the Inventory Mana Seeds counter.");
+  }
+  if (settings.goal === "revive") {
+    const invalid = revivalSettingsError(settings);
+    if (invalid) error(invalid);
   }
   for (const character of CHARACTERS) {
     const key = `op${character[0].toUpperCase()}${character.slice(1)}Role`;

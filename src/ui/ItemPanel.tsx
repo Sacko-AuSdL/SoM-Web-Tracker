@@ -7,7 +7,7 @@ import type { InventoryMode } from "../state/uiPreferences";
 import { characterRoleOverlay, inventoryImage } from "./assets";
 import { availabilityLabel, characterAvailability, characterPresent } from "../domain/characters";
 import { ELEMENTS, WEAPON_FAMILIES, type GpRequirementId } from "../domain/orbs";
-import { FORGE_WEAPONS, mandatoryProgress, weaponTarget, type ForgeWeapon, type MandatorySeed } from "../domain/goalRequirements";
+import { FORGE_WEAPONS, allowedMandatoryCounts, mandatoryProgress, weaponTarget, type ForgeWeapon, type MandatorySeed } from "../domain/goalRequirements";
 import { allowedRevivalCounts, revivalRequiredCount, revivalRequirementLabel } from "../domain/revival";
 
 const categories = [
@@ -41,6 +41,10 @@ export function ItemPanel({ ram, manualItems, world, mode, onSetMode, onToggleMa
   const neededSeeds = revivalRequiredCount(world);
   const neededLabel = revivalRequirementLabel(world);
   const mtr = mandatoryProgress(world, ram, manualItems);
+  const knownMandatoryCollected = mtr.seeds.length - mtr.missing.length;
+  const inconsistentMandatoryCount = mtr.count !== null && (mtr.seeds.length > mtr.count || (neededSeeds !== null && mtr.count > neededSeeds));
+  const mandatoryCollected = mtr.resolved ? String(knownMandatoryCollected)
+    : !inconsistentMandatoryCount && knownMandatoryCollected ? `${knownMandatoryCollected}+` : "?";
   const target = weaponTarget(world);
   const weaponMode = world.settings.weaponMaster?.mode ?? "any";
   const eligible = target ? [target] : weaponMode === "any" ? FORGE_WEAPONS : [];
@@ -74,31 +78,6 @@ export function ItemPanel({ ram, manualItems, world, mode, onSetMode, onToggleMa
       </p>}
       {categories.map((category) => <section className="item-category" data-category={category.id} key={category.id} aria-label={category.title}>
         <h3>{category.title}</h3>
-        {category.id === "seed" && world.settings.goal === "revive" &&
-          <p className="revival-count" role="status" aria-label={`Mana Seeds: ${mtr.collected} / ${neededLabel}`}>
-            Mana Seeds: {mtr.collected} / <span className="revival-required" title={`Mana Tree Revival (MTR). Required: ${neededLabel}${world.manualReviveSeedCount !== null ? " (manual resolution)" : " (imported/configured)"}. Click to choose. Unknown / Reset removes only the manual resolution.`}>
-              <span aria-hidden="true">{neededLabel}</span>
-              <select aria-label="Required Mana Seeds" value={neededSeeds ?? ""}
-                onChange={(event) => onResolveRevival?.(event.target.value === "" ? null : Number(event.target.value))}>
-                <option value="">Unknown / Reset</option>
-                {allowedRevivalCounts(world.settings).map((count) => <option key={count} value={count}>{count}</option>)}
-              </select>
-            </span>
-          </p>}
-        {category.id === "seed" && world.settings.goal === "revive" && <div className="goal-progress">
-          {world.settings.mandatorySeeds?.mode && world.settings.mandatorySeeds.mode !== "none" && <>
-            <span>Mandatory collected {mtr.seeds.length - mtr.missing.length}/{mtr.count ?? "?"} · discovered {mtr.seeds.length}/{mtr.count ?? "?"}</span>
-            {world.settings.mandatorySeeds.mode === "random" && world.settings.mandatorySeeds.count === null &&
-              <label>Mandatory count <select value={world.manualMandatoryCount ?? ""} onChange={event => onMandatoryCount?.(event.target.value ? Number(event.target.value) : null)}>
-                <option value="">Unknown</option>
-                {Array.from({ length: neededSeeds ?? world.settings.reviveSeedRange?.max ?? 8 }, (_, index) => index + 1).map(count => <option key={count}>{count}</option>)}
-              </select></label>}
-            {!!mtr.missing.length && <span>Missing mandatory seeds · {mtr.missing.join(", ")}</span>}
-            {!mtr.resolved && <span>Mandatory requirements unresolved</span>}
-          </>}
-          {mtr.satisfied ? <span>Collection requirements met · return to the Mana Tree</span>
-            : mtr.resolved && !mtr.missing.length && !!mtr.count && neededSeeds !== null && mtr.collected < neededSeeds && <span>Any remaining seeds qualify</span>}
-        </div>}
         <div className="item-grid">{displayDefinitions.filter((item) => item.category === category.id).map((definition) => {
           const id = definition.id;
           const ramValue = ram.inventory[id];
@@ -155,6 +134,24 @@ export function ItemPanel({ ram, manualItems, world, mode, onSetMode, onToggleMa
             {mode === "square" && character && <span className="square-character-label">{definition.name}</span>}
           </div>;
         })}</div>
+        {category.id === "seed" && world.settings.goal === "revive" && <div className="revival-progress">
+          <SeedProgressRow label="Seeds required" collected={String(mtr.collected)} count={neededLabel}
+            description={mtr.satisfied ? "Collection requirements met. Return to the Mana Tree."
+              : mtr.resolved && !mtr.missing.length && neededSeeds !== null && mtr.collected < neededSeeds
+                ? "Any remaining seeds qualify." : "Collect distinct Mana Seeds to meet the required total."}
+            selectLabel="Required Mana Seeds" value={neededSeeds} options={allowedRevivalCounts(world.settings)} onChange={onResolveRevival} />
+          {world.settings.mandatorySeeds && world.settings.mandatorySeeds.mode !== "none" && <SeedProgressRow
+            label="Seeds mandatory" collected={mandatoryCollected}
+            count={String(mtr.count ?? "?")} description={[
+              `Discovered ${mtr.seeds.length} of ${mtr.count ?? "an unknown number of"} mandatory seeds.`,
+              mtr.missing.length ? `Missing known seeds: ${mtr.missing.join(", ")}.` : "",
+              inconsistentMandatoryCount ? "Recorded identities or total conflict with the mandatory count."
+                : mtr.resolved ? "" : "Undiscovered or unresolved requirements remain.",
+            ].filter(Boolean).join(" ")}
+            {...(world.settings.mandatorySeeds.mode === "random" && world.settings.mandatorySeeds.count === null
+              ? { selectLabel: "Required Mandatory Mana Seeds", value: world.manualMandatoryCount ?? null,
+                options: allowedMandatoryCounts(world), onChange: onMandatoryCount } : {})} />}
+        </div>}
       </section>)}
     </div>
     {!onCloseInventoryWindow && <p className="panel-note">Click items for session marks; randomized characters open a role picker. Weapon numbers show orb stages.</p>}
@@ -180,4 +177,21 @@ function RequirementMarker({ active, symbol, label, locked, onClick }: {
   return <button type="button" className={`gp-badge goal-badge ${active ? "required" : "unknown"}`}
     aria-label={label} aria-pressed={active} aria-disabled={locked} title={locked ? `${label} · configured` : label}
     onClick={event => { event.stopPropagation(); if (!locked) onClick(); }}>{active ? symbol : "·"}</button>;
+}
+
+function SeedProgressRow({ label, collected, count, description, selectLabel, value, options, onChange }: {
+  label: string; collected: string; count: string; description: string;
+  selectLabel?: string; value?: number | null; options?: number[]; onChange?: (count: number | null) => void;
+}) {
+  return <p className="revival-count" role="status" aria-label={`${label}: ${collected} / ${count}`}
+    aria-description={description} title={description}>
+    {label}: {collected} / {selectLabel ? <span className="revival-required">
+      <span aria-hidden="true">{count}</span>
+      <select aria-label={selectLabel} aria-description={description} value={value ?? ""}
+        onChange={event => onChange?.(event.target.value === "" ? null : Number(event.target.value))}>
+        <option value="">Unknown / Reset</option>
+        {options?.map(option => <option key={option} value={option}>{option}</option>)}
+      </select>
+    </span> : count}
+  </p>;
 }
