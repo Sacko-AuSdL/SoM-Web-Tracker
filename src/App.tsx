@@ -132,8 +132,12 @@ function TrackerSession({ snapshot, scope }: { snapshot: AutotrackerSnapshot; sc
     if (scope !== "orbs") clearManualItems();
   };
   const updateSetting = <K extends keyof WorldSettings>(key: K, value: WorldSettings[K]) =>
-    setWorld((current) => ({ ...current, settings: { ...current.settings, [key]: value,
+    setWorld((current) => ({ ...current,
+      ...((key === "goal" && current.settings.goal !== value) || key === "weaponMaster" ? { manualWeaponTarget: undefined } : {}),
+      ...(key === "goal" && current.settings.goal !== value ? { manualMandatoryCount: undefined, manualMandatorySeeds: undefined } : {}),
+      settings: { ...current.settings, [key]: value,
       ...(key === "startingCharacter" || key === "partyMode" || key === "resolvedStartingCharacter" ? { additionalCharacter: null } : {}),
+      ...(key === "startingLocation" ? { resolvedStartingLocation: null } : {}),
       ...(key === "startingCharacter" ? { resolvedStartingCharacter: null } : {}),
       ...(key === "roleMode" ? { roleModeBySlot: {}, fixedRoles: {} } : {}) } }));
   const toggleDisabledCharacter = (character: Character) => setWorld((current) => ({
@@ -188,6 +192,15 @@ function TrackerSession({ snapshot, scope }: { snapshot: AutotrackerSnapshot; sc
           onCloseInventoryWindow={popout ? () => { window.close(); setWindowNotice("If this tab was opened directly, close it using your browser's tab controls."); } : undefined}
           onToggleManualItem={toggleManualItem} onSetRole={setRole}
           onToggleGp={(id) => setWorld((current) => cycleGpHint(current, id))}
+          onWeaponTarget={weapon => setWorld(current => current.settings.goal === "weaponMaster" && current.settings.weaponMaster?.mode === "random"
+            ? { ...current, manualWeaponTarget: current.manualWeaponTarget === weapon ? null : weapon } : current)}
+          onMandatorySeed={seed => setWorld(current => {
+            if (current.settings.goal !== "revive" || current.settings.mandatorySeeds?.mode !== "random") return current;
+            const seeds = current.manualMandatorySeeds ?? [];
+            return { ...current, manualMandatorySeeds: seeds.includes(seed) ? seeds.filter(item => item !== seed) : [...seeds, seed] };
+          })}
+          onMandatoryCount={count => setWorld(current => current.settings.goal === "revive" && current.settings.mandatorySeeds?.mode === "random" &&
+            current.settings.mandatorySeeds.count === null ? { ...current, manualMandatoryCount: count } : current)}
           onResolveRevival={(count) => setWorld((current) => setReviveSeedResolution(current, count))} />
         {!popout && <div className={`map-surfaces${dungeon ? " with-dungeon" : ""}`}>
           <WorldMap ram={snapshot.ram} manual={manual} manualItems={manualItems} world={world}

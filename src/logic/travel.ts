@@ -1,23 +1,27 @@
-import { cannonNetwork, CANNON_OFFICE_BY_ID, CANNON_TARGET_BY_ID, type StartingLocation, type RegionId } from "../domain/cannons";
+import { cannonNetwork, CANNON_OFFICE_BY_ID, CANNON_TARGET_BY_ID, type ActualStartingLocation, type RegionId } from "../domain/cannons";
 import type { WorldSettings, WorldState } from "../state/worldState";
 
 export type TravelAccess = "unreachable" | "unknown" | "reachable";
-export function effectiveStartingLocation(settings: WorldSettings): StartingLocation {
-  return settings.drumLogic === "random" ? settings.startingLocation : "default";
+export function effectiveStartingLocation(settings: WorldSettings): ActualStartingLocation | null {
+  if (settings.drumLogic !== "random") return "default";
+  return settings.startingLocation === "random" ? settings.resolvedStartingLocation ?? null : settings.startingLocation;
 }
 export function usesRegionTravel(settings: WorldSettings): boolean {
   return settings.cannonMode !== "vanilla" || effectiveStartingLocation(settings) !== "default";
 }
 export function initialRegions(settings: WorldSettings): readonly RegionId[] {
-  const regions: Record<StartingLocation, RegionId> = { default: "potos", kakkara: "kakkara", iceCountry: "iceCountry", southtown: "empire" };
-  return [regions[effectiveStartingLocation(settings)]];
+  const regions: Record<ActualStartingLocation, RegionId> = { default: "potos", kakkara: "kakkara", iceCountry: "iceCountry", southtown: "empire" };
+  const start = effectiveStartingLocation(settings);
+  return start ? [regions[start]] : [];
 }
 export function reachableRegions(world: WorldState, hasFlammie: boolean, upperLandGate: TravelAccess): Record<RegionId, TravelAccess> {
   const regions: Record<RegionId, TravelAccess> = {
     potos: "unreachable", upperLand: "unreachable", matango: "unreachable", kakkara: "unreachable",
     iceCountry: "unreachable", empire: "unreachable", flammieOnly: "unreachable",
   };
-  for (const start of initialRegions(world.settings)) regions[start] = "reachable";
+  const starts = initialRegions(world.settings);
+  for (const start of starts) regions[start] = "reachable";
+  if (!starts.length) for (const region of ["potos", "kakkara", "iceCountry", "empire"] as const) regions[region] = "unknown";
   if (hasFlammie) { for (const region of Object.keys(regions) as RegionId[]) regions[region] = "reachable"; return regions; }
   const rank = { unreachable: 0, unknown: 1, reachable: 2 };
   const improve = (target: RegionId, access: TravelAccess): boolean => {

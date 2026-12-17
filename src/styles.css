@@ -433,3 +433,7 @@ select { width: 100%; min-width: 0; padding: 9px 28px 9px 10px; border: 1px soli
   .footer-meta a { display: none; }
 }
 }
+
+.gp-badge.goal-badge { left: -2px; right: auto; }
+.goal-progress { display: grid; gap: .25em; font-size: .75rem; margin-bottom: .35rem; }
+.goal-progress select { max-width: 100%; }

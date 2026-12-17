@@ -223,3 +223,79 @@ it("keeps the MTR range dropdown, acquired seed count and three scoped resets", 
   fireEvent.click(screen.getByRole("button", { name: "Settings" }));
   for (const name of ["Reset Crystal Orbs","Reset Manual Tracking","New Seed Reset"]) expect(within(screen.getByRole("region", { name: "Reset tracking" })).getByRole("button", { name })).toBeDefined();
 });
+
+function alphaSettings(raw: string) {
+  const parsed = parseRandomizerSettings(raw);
+  expect(parsed.diagnostics).toEqual([]);
+  saveWorldState(localStorage, applyRandomizerSettings(emptyWorldState(), parsed));
+}
+it("resolves a Random starting location in Settings and restores the chosen town after reload", () => {
+  const open = () => fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  const app = render(<App />); open();
+  fireEvent.change(screen.getByLabelText("Randomizer Settings String"), {target: {value: "opStartingLocation=random opFlammieDrumInLogic=yes"}});
+  fireEvent.click(screen.getByRole("button", {name: "Import / Apply"}));
+  expect(screen.getByText(/Effective start: Unknown/)).toBeDefined();
+  fireEvent.change(screen.getByLabelText("Actual Starting Location"), {target: {value: "southtown"}});
+  app.unmount(); render(<App />); open();
+  expect(screen.getByText(/Effective start: Southtown/)).toBeDefined();
+});
+
+it.each(["normal", "broadcast"])("Weapon Master and GP markers coexist in %s with independent ownership and forge progress", view => {
+  if (view === "broadcast") url(view);
+  alphaSettings("opGoal=weaponMaster opWeaponMasterMode=random crystalOrbWeaponBreaking=on");
+  feed.snapshot!.ram.inventory["weapon-spear"] = true;
+  feed.snapshot!.ram.inventory["weapon-rank-spear"] = 7;
+  feed.snapshot!.ram.inventory["weapon-orbs-spear"] = 8;
+  const app = render(<App />);
+  const button = (name: string) => screen.getByRole("button", { name });
+  expect(screen.getByText(/Target unknown/)).toBeDefined();
+  fireEvent.click(button("Spear: Weapon Master target unmarked"));
+  fireEvent.click(button("Spear: Grand Palace hint unknown"));
+  expect(screen.getByText(/Watts rank 7\/8/)).toBeDefined();
+  expect(button("Spear: Weapon Master target").getAttribute("aria-pressed")).toBe("true");
+  expect(button("Spear: required for Grand Palace").getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: /^Spear: acquired; Auto/ }).getAttribute("aria-pressed")).toBe("false");
+  app.unmount(); render(<App />);
+  fireEvent.click(button("Spear: Weapon Master target"));
+  expect(screen.getByText(/Target unknown/)).toBeDefined();
+  expect(button("Spear: required for Grand Palace")).toBeDefined();
+});
+
+it("marks the configured Weapon Master target and leaves Any Weapon without a target picker", () => {
+  alphaSettings("opGoal=weaponMaster opWeaponMasterMode=specific opWeaponMasterWeapon=3");
+  const app = render(<App />);
+  const spear = screen.getByRole("button", {name: "Spear: Weapon Master target"});
+  expect(spear.getAttribute("aria-disabled")).toBe("true");
+  fireEvent.click(spear);
+  expect(spear.getAttribute("aria-pressed")).toBe("true");
+  app.unmount(); alphaSettings("opGoal=weaponMaster opWeaponMasterMode=any"); render(<App />);
+  expect(screen.getByText(/Any weapon/)).toBeDefined();
+  expect(screen.queryByRole("button", {name: /Weapon Master target/})).toBeNull();
+});
+
+it("tracks multiple Random mandatory seeds and a learned count independently from ownership", () => {
+  alphaSettings("opGoal=mtr opNumSeeds=2 opMtrMandatoryMode=random opMtrMandatoryCount=random");
+  const app = render(<App />);
+  expect(screen.getByText("Mandatory requirements unresolved")).toBeDefined();
+  fireEvent.change(screen.getByLabelText("Mandatory count"), {target:{value:"2"}});
+  for (const seed of ["Water", "Tree"]) fireEvent.click(screen.getByRole("button",{name:`${seed} Seed: Mana Tree Revival mandatory unmarked`}));
+  expect(screen.getByText(/Missing mandatory seeds/)).toBeDefined();
+  expect(screen.getByText(/discovered 2\/2/)).toBeDefined();
+  expect(screen.queryByText(/Collection requirements met/)).toBeNull();
+  app.unmount(); render(<App />);
+  expect(screen.getByText(/discovered 2\/2/)).toBeDefined();
+  for (const seed of ["Water", "Tree"]) fireEvent.click(screen.getByRole("button",{name:new RegExp(`^${seed} Seed: not acquired`)}));
+  expect(screen.getByText(/Collection requirements met/)).toBeDefined();
+  fireEvent.click(screen.getByRole("button",{name:"Settings"}));
+  fireEvent.click(screen.getByRole("button",{name:"New Seed Reset"}));
+  fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button",{name:"Confirm reset"}));
+  expect(loadWorldState(localStorage).manualMandatorySeeds).toBeUndefined();
+});
+
+it("locks Specific mandatory seeds, and older MTR strings have no mandatory markers", () => {
+  alphaSettings("opGoal=mtr opNumSeeds=3 opMtrMandatoryMode=specific opMtrRequireDryad=yes");
+  const app = render(<App />);
+  expect(screen.getByRole("button", {name:"Tree Seed: Mana Tree Revival mandatory"}).getAttribute("aria-disabled")).toBe("true");
+  app.unmount(); alphaSettings("opGoal=mtr opNumSeeds=3"); render(<App />);
+  expect(screen.queryByRole("button",{name:/Mana Tree Revival mandatory/})).toBeNull();
+});

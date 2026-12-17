@@ -7,7 +7,7 @@ import type { InventoryMode } from "../state/uiPreferences";
 import { characterRoleOverlay, inventoryImage } from "./assets";
 import { availabilityLabel, characterAvailability, characterPresent } from "../domain/characters";
 import { ELEMENTS, WEAPON_FAMILIES, type GpRequirementId } from "../domain/orbs";
-import { countManaSeeds } from "../logic/inventory";
+import { FORGE_WEAPONS, mandatoryProgress, weaponTarget, type ForgeWeapon, type MandatorySeed } from "../domain/goalRequirements";
 import { allowedRevivalCounts, revivalRequiredCount, revivalRequirementLabel } from "../domain/revival";
 
 const categories = [
@@ -31,13 +31,22 @@ interface ItemPanelProps {
   onSetRole: (character: Character, role: Role) => void;
   onToggleGp?: (id: GpRequirementId) => void;
   onResolveRevival?: (count: number | null) => void;
+  onWeaponTarget?: (weapon: ForgeWeapon) => void;
+  onMandatorySeed?: (seed: MandatorySeed) => void;
+  onMandatoryCount?: (count: number | null) => void;
   onOpenInventoryWindow?: () => void;
   onCloseInventoryWindow?: () => void;
 }
-export function ItemPanel({ ram, manualItems, world, mode, onSetMode, onToggleManualItem, onSetRole, onToggleGp, onResolveRevival, onOpenInventoryWindow, onCloseInventoryWindow }: ItemPanelProps) {
+export function ItemPanel({ ram, manualItems, world, mode, onSetMode, onToggleManualItem, onSetRole, onToggleGp, onResolveRevival, onWeaponTarget, onMandatorySeed, onMandatoryCount, onOpenInventoryWindow, onCloseInventoryWindow }: ItemPanelProps) {
   const neededSeeds = revivalRequiredCount(world);
   const neededLabel = revivalRequirementLabel(world);
-  const seedCount = countManaSeeds(ram, manualItems);
+  const mtr = mandatoryProgress(world, ram, manualItems);
+  const target = weaponTarget(world);
+  const weaponMode = world.settings.weaponMaster?.mode ?? "any";
+  const eligible = target ? [target] : weaponMode === "any" ? FORGE_WEAPONS : [];
+  const ranks = eligible.filter(weapon => ram.inventory[`weapon-${weapon}`] === true)
+    .map(weapon => ram.inventory[`weapon-rank-${weapon}`]).filter((rank): rank is number => typeof rank === "number" && rank <= 8);
+  const forgeProgress = ranks.length ? Math.max(...ranks) : null;
   const [rolePicker, setRolePicker] = useState<{ slot: Character; left: number; top: number } | null>(null);
   const openRolePicker = (event: MouseEvent<HTMLButtonElement>, slot: Character) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -60,11 +69,14 @@ export function ItemPanel({ ram, manualItems, world, mode, onSetMode, onToggleMa
       </div>
     </div>
     <div className="item-scroll">
+      {world.settings.goal === "weaponMaster" && <p className="seed-progress">
+        Weapon Master · {target ? target : weaponMode === "any" ? "Any weapon" : "Target unknown"} · Watts rank {forgeProgress ?? "?"}/8
+      </p>}
       {categories.map((category) => <section className="item-category" data-category={category.id} key={category.id} aria-label={category.title}>
         <h3>{category.title}</h3>
         {category.id === "seed" && world.settings.goal === "revive" &&
-          <p className="revival-count" role="status" aria-label={`Mana Seeds: ${seedCount} / ${neededLabel}`}>
-            Mana Seeds: {seedCount} / <span className="revival-required" title={`Mana Tree Revival (MTR). Required: ${neededLabel}${world.manualReviveSeedCount !== null ? " (manual resolution)" : " (imported/configured)"}. Click to choose. Unknown / Reset removes only the manual resolution.`}>
+          <p className="revival-count" role="status" aria-label={`Mana Seeds: ${mtr.collected} / ${neededLabel}`}>
+            Mana Seeds: {mtr.collected} / <span className="revival-required" title={`Mana Tree Revival (MTR). Required: ${neededLabel}${world.manualReviveSeedCount !== null ? " (manual resolution)" : " (imported/configured)"}. Click to choose. Unknown / Reset removes only the manual resolution.`}>
               <span aria-hidden="true">{neededLabel}</span>
               <select aria-label="Required Mana Seeds" value={neededSeeds ?? ""}
                 onChange={(event) => onResolveRevival?.(event.target.value === "" ? null : Number(event.target.value))}>
@@ -73,6 +85,20 @@ export function ItemPanel({ ram, manualItems, world, mode, onSetMode, onToggleMa
               </select>
             </span>
           </p>}
+        {category.id === "seed" && world.settings.goal === "revive" && <div className="goal-progress">
+          {world.settings.mandatorySeeds?.mode && world.settings.mandatorySeeds.mode !== "none" && <>
+            <span>Mandatory collected {mtr.seeds.length - mtr.missing.length}/{mtr.count ?? "?"} · discovered {mtr.seeds.length}/{mtr.count ?? "?"}</span>
+            {world.settings.mandatorySeeds.mode === "random" && world.settings.mandatorySeeds.count === null &&
+              <label>Mandatory count <select value={world.manualMandatoryCount ?? ""} onChange={event => onMandatoryCount?.(event.target.value ? Number(event.target.value) : null)}>
+                <option value="">Unknown</option>
+                {Array.from({ length: neededSeeds ?? world.settings.reviveSeedRange?.max ?? 8 }, (_, index) => index + 1).map(count => <option key={count}>{count}</option>)}
+              </select></label>}
+            {!!mtr.missing.length && <span>Missing mandatory seeds · {mtr.missing.join(", ")}</span>}
+            {!mtr.resolved && <span>Mandatory requirements unresolved</span>}
+          </>}
+          {mtr.satisfied ? <span>Collection requirements met · return to the Mana Tree</span>
+            : mtr.resolved && !mtr.missing.length && !!mtr.count && neededSeeds !== null && mtr.collected < neededSeeds && <span>Any remaining seeds qualify</span>}
+        </div>}
         <div className="item-grid">{displayDefinitions.filter((item) => item.category === category.id).map((definition) => {
           const id = definition.id;
           const ramValue = ram.inventory[id];
@@ -85,6 +111,11 @@ export function ItemPanel({ ram, manualItems, world, mode, onSetMode, onToggleMa
           const stage = stageId ? ram.inventory[stageId] : null;
           const gpId = ((category.id === "element" && world.settings.orbMode !== "weapon-only") ||
             (category.id === "weapon" && world.settings.orbMode !== "magic-only")) ? id as GpRequirementId : null;
+          const weapon = category.id === "weapon" ? id.slice(7) as ForgeWeapon : null;
+          const seed = category.id === "seed" ? id.slice(5) as MandatorySeed : null;
+          const forgeMarker = world.settings.goal === "weaponMaster" && weapon && (weaponMode === "random" || weapon === target);
+          const mandatoryMode = world.settings.mandatorySeeds?.mode;
+          const seedMarker = world.settings.goal === "revive" && seed && (mandatoryMode === "random" || mtr.seeds.includes(seed));
           const gpHint = gpId ? gpHintState(world, gpId) : "unknown";
           const gpLabel = gpHint === "unknown" ? "Grand Palace hint unknown" : `${gpHint === "required" ? "required" : "not required"} for Grand Palace`;
           const nextGpLabel = gpHint === "unknown" ? "required" : gpHint === "required" ? "not required" : "unknown";
@@ -115,6 +146,12 @@ export function ItemPanel({ ram, manualItems, world, mode, onSetMode, onToggleMa
               aria-label={`${definition.name}: ${gpLabel}`} aria-pressed={gpHint === "unknown" ? "mixed" : gpHint === "required"}
               title={`${definition.name}: ${gpLabel}. Click to mark ${nextGpLabel}; ownership is unchanged.`}
               onClick={(event) => { event.stopPropagation(); onToggleGp?.(gpId); }}>{gpHint === "unknown" ? "·" : "GP"}</button>}
+            {forgeMarker && <RequirementMarker active={weapon === target} symbol="♛"
+              label={`${definition.name}: Weapon Master ${weapon === target ? "target" : "target unmarked"}`}
+              locked={weaponMode === "specific"} onClick={() => onWeaponTarget?.(weapon)} />}
+            {seedMarker && <RequirementMarker active={mtr.seeds.includes(seed)} symbol="M"
+              label={`${definition.name}: Mana Tree Revival ${mtr.seeds.includes(seed) ? "mandatory" : "mandatory unmarked"}`}
+              locked={mandatoryMode === "specific"} onClick={() => onMandatorySeed?.(seed)} />}
             {mode === "square" && character && <span className="square-character-label">{definition.name}</span>}
           </div>;
         })}</div>
@@ -135,4 +172,12 @@ export function ItemPanel({ ram, manualItems, world, mode, onSetMode, onToggleMa
       </button>
     </div>, document.body)}
   </aside>;
+}
+
+function RequirementMarker({ active, symbol, label, locked, onClick }: {
+  active: boolean; symbol: string; label: string; locked: boolean; onClick: () => void;
+}) {
+  return <button type="button" className={`gp-badge goal-badge ${active ? "required" : "unknown"}`}
+    aria-label={label} aria-pressed={active} aria-disabled={locked} title={locked ? `${label} · configured` : label}
+    onClick={event => { event.stopPropagation(); if (!locked) onClick(); }}>{active ? symbol : "·"}</button>;
 }

@@ -149,7 +149,7 @@ export class Autotracker {
         romProfile.kind === "ap" ? this.apLocationTracker.poll() : romProfile.kind === "standalone"
           ? sandshipPromise.then((feature) => this.locationTracker.poll(feature.supported === true))
           : Promise.resolve<LocationPollResult>({ checks: emptyRamState().checks, diagnostics: {} }),
-        verified ? this.inventoryTracker.poll() : Promise.resolve({ values: emptyRamState().inventory, diagnostics: {} }),
+        verified ? this.inventoryTracker.poll(romProfile.kind === "standalone" ? game.characterFlags : undefined) : Promise.resolve({ values: emptyRamState().inventory, diagnostics: {} }),
         verified ? this.orbTracker.poll() : Promise.resolve<Awaited<ReturnType<OrbAutotracker["poll"]>>>({ values: emptyRamState().orbs, diagnostics: {} }), sandshipPromise,
       ]);
       this.update({

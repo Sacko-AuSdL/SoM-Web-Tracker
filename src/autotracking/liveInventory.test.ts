@@ -61,6 +61,24 @@ describe("source-backed live inventory audit", () => {
     const reconnected = new InventoryAutotracker({ readMemory }, INVENTORY_DEFINITIONS);
     expect((await reconnected.poll()).values.girl).toBe(true);
   });
+  it("recognizes source-backed randomized recruitment before party refresh and after reconnect", async () => {
+    const { bytes, tracker, readMemory } = memory();
+    bytes.set(0xf500d9, 4); // physical Sprite starts as a different role
+    expect((await tracker.poll([0, 0, 0])).values).toMatchObject({ boy: false, girl: false, sprite: true });
+    const flags = [0, 1, 0] as const; // Girl prize increments CF0D before ADD_CHARACTER 01
+    expect((await tracker.poll()).values.girl).toBe(false); // reproduces the mask-only observation
+    expect((await tracker.poll(flags)).values).toMatchObject({ boy: false, girl: true, sprite: true });
+    const fresh = new InventoryAutotracker({ readMemory }, INVENTORY_DEFINITIONS);
+    expect((await fresh.poll(flags)).diagnostics.girl.address).toBe(0x7ecf0d);
+    expect((await fresh.poll([1, 0, 0])).values).toMatchObject({ boy: false, girl: false, sprite: true });
+  });
+  it("decodes permanent ranks separately from collected orbs and ownership", async () => {
+    const { bytes, tracker } = memory();
+    bytes.set(0xf5cc57, 0xc7); bytes.set(0xf5cfbb, 8); bytes.set(0xf5cfcb, 1);
+    expect((await tracker.poll()).values).toMatchObject({ "weapon-rank-spear": 7, "weapon-orbs-spear": 8, "weapon-spear": true });
+    bytes.set(0xf5cc57, 0xc8);
+    expect((await tracker.poll()).values["weapon-rank-spear"]).toBe(8);
+  });
   it("isolates a failed native party read from ordinary inventory", async () => {
     const { readMemory, bytes } = memory(); bytes.set(0xf5cfcb, 1);
     const tracker = new InventoryAutotracker({ readMemory: async (address, size) => {

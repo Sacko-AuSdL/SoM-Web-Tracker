@@ -77,9 +77,9 @@ export const CHECK_SOURCE_RULES = {
   "pure-land-boss-4-red-dragon": {"accessTiers":[["$hasDrum"],["$canCutStuff"]],"visibilityTiers":[]},
   "pure-land-boss-5-thunder-gigas": {"accessTiers":[["$hasDrum"],["$canCutStuff"]],"visibilityTiers":[]},
   "pure-land-boss-6-blue-dragon": {"accessTiers":[["$hasDrum"],["$canCutStuff"]],"visibilityTiers":[]},
-  "pure-land-mana-tree": {"accessTiers":[["$hasDrum"],["$canCutStuff, $isVanillaShort","$canCutStuff, $isVanillaLong"]],"visibilityTiers":[["$isVanillaShort","$isVanillaLong"]]},
-  "mana-fortress-boss-1-buffy": {"accessTiers":[["$hasDrum"],["$hasManaFortressAccess"]],"visibilityTiers":[["$isVanillaShort","$isVanillaLong"]]},
-  "mana-fortress-boss-2-dread-slime": {"accessTiers":[["$hasDrum"],["$hasManaFortressAccess"]],"visibilityTiers":[["$isVanillaShort","$isVanillaLong"]]},
+  "pure-land-mana-tree": {"accessTiers":[["$hasDrum"],["$canCutStuff, $isVanillaShort","$canCutStuff, $isVanillaLong","$canCutStuff, $isWeaponMaster"]],"visibilityTiers":[["$isVanillaShort","$isVanillaLong","$isWeaponMaster"]]},
+  "mana-fortress-boss-1-buffy": {"accessTiers":[["$hasDrum"],["$hasManaFortressAccess"]],"visibilityTiers":[["$isVanillaShort","$isVanillaLong","$isWeaponMaster"]]},
+  "mana-fortress-boss-2-dread-slime": {"accessTiers":[["$hasDrum"],["$hasManaFortressAccess"]],"visibilityTiers":[["$isVanillaShort","$isVanillaLong","$isWeaponMaster"]]},
 } as const satisfies Record<LocationId, SourceRule>;
 
 export interface OrbSourceDefinition extends SourceRule { id: string; name: string; areaPath: string; x: number; y: number }

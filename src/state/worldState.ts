@@ -1,10 +1,12 @@
 import { ORB_SOURCE_DEFINITIONS } from "../data/sourceWorldData";
 import { SANDSHIP } from "../data/sandship";
-import { CANNON_OFFICE_BY_ID, connectionId, validConnection, type CannonNodeId, type CannonConnection, type CannonTravelMode, type StartingLocation } from "../domain/cannons";
+import { CANNON_OFFICE_BY_ID, connectionId, validConnection, type CannonNodeId, type CannonConnection, type CannonTravelMode, type ActualStartingLocation, type StartingLocation } from "../domain/cannons";
 import { PARTY_MODES, type PartyMode } from "../domain/characters";
 import { ELEMENTS, WEAPON_FAMILIES, GP_REQUIREMENT_IDS, requirementAllowed,
   type CrystalOrbMode, type GpHintState, type GpRequirementId, type OrbId, type OrbRequirement } from "../domain/orbs";
 import { allowedRevivalCounts, validSeedCount, validSeedRange, type RevivalSeedRange } from "../domain/revival";
+
+import { FORGE_WEAPONS, MANDATORY_SEEDS, type ForgeWeapon, type MandatorySeed, type MandatoryRequirements, type WeaponMaster } from "../domain/goalRequirements";
 
 export type Character = "boy" | "girl" | "sprite";
 export type Role = Character | "unknown";
@@ -20,12 +22,16 @@ export interface WorldSettings {
   // Per-slot Randomizer options can override the existing global PopTracker mode on import.
   roleModeBySlot: Partial<Record<Character, "normal" | "random">>;
   fixedRoles: Partial<Record<Character, Character>>;
-  goal: "short" | "long" | "revive";
+  goal: "short" | "long" | "revive" | "weaponMaster";
+  weaponMaster?: WeaponMaster;
+  mandatorySeeds?: MandatoryRequirements;
+  weaponOrbShuffle?: "default" | "full";
   reviveSeedCount: number | null;
   reviveSeedRange: RevivalSeedRange | null;
   orbMode: CrystalOrbMode;
   cannonMode: CannonTravelMode;
   startingLocation: StartingLocation;
+  resolvedStartingLocation?: ActualStartingLocation | null;
   startingCharacter: Character | "unresolved";
   resolvedStartingCharacter: Character | null;
   partyMode: PartyMode;
@@ -41,6 +47,9 @@ export interface WorldState {
   manualReadHints: string[];
   // Explicit seed hint knowledge; missing entries are UNKNOWN, not required.
   gpHints: Partial<Record<GpRequirementId, Exclude<GpHintState, "unknown">>>;
+  manualWeaponTarget?: ForgeWeapon | null;
+  manualMandatorySeeds?: MandatorySeed[];
+  manualMandatoryCount?: number | null;
   manualReviveSeedCount: number | null;
   cannonConnections: CannonConnection[];
   closedCannonOffices: CannonNodeId[];
@@ -155,17 +164,25 @@ export function loadWorldState(storage: Storage): WorldState {
       spellShuffle: s.spellShuffle === "perCharacter" || s.spellShuffle === "party" ? s.spellShuffle : "off",
       roleModeBySlot: {},
       fixedRoles: {},
-      goal: s.goal === "long" || s.goal === "revive" ? s.goal : "short",
+      goal: s.goal === "long" || s.goal === "revive" || s.goal === "weaponMaster" ? s.goal : "short",
       reviveSeedCount: s.reviveSeedCount === null ? null : validSeedCount(s.reviveSeedCount) ? s.reviveSeedCount : 8,
       reviveSeedRange: validSeedRange(s.reviveSeedRange) ? { min: s.reviveSeedRange.min, max: s.reviveSeedRange.max } : null,
       orbMode: s.orbMode === "mixed" || s.orbMode === "weapon-only" ? s.orbMode : "magic-only",
       cannonMode: s.cannonMode === "open" || s.cannonMode === "shuffle" || s.cannonMode === "chaos" ? s.cannonMode : "vanilla",
-      startingLocation: s.startingLocation === "kakkara" || s.startingLocation === "iceCountry" || s.startingLocation === "southtown" ? s.startingLocation : "default",
+      startingLocation: s.startingLocation === "random" || s.startingLocation === "kakkara" || s.startingLocation === "iceCountry" || s.startingLocation === "southtown" ? s.startingLocation : "default",
+      ...(s.startingLocation === "random" ? { resolvedStartingLocation: s.resolvedStartingLocation === "default" || s.resolvedStartingLocation === "kakkara" || s.resolvedStartingLocation === "iceCountry" || s.resolvedStartingLocation === "southtown" ? s.resolvedStartingLocation : null } : {}),
       startingCharacter: CHARACTERS.includes(s.startingCharacter as Character) || s.startingCharacter === "unresolved" ? s.startingCharacter : "boy",
       resolvedStartingCharacter: CHARACTERS.includes(s.resolvedStartingCharacter as Character) ? s.resolvedStartingCharacter : null,
       partyMode: Object.hasOwn(PARTY_MODES, s.partyMode ?? "") ? s.partyMode : "find-both-level-1",
       additionalCharacter: CHARACTERS.includes(s.additionalCharacter as Character) ? s.additionalCharacter : null,
     };
+    if (s.weaponMaster && ["any", "random", "specific"].includes(s.weaponMaster.mode) && FORGE_WEAPONS.includes(s.weaponMaster.weapon))
+      settings.weaponMaster = { ...s.weaponMaster };
+    if (s.mandatorySeeds && ["none", "random", "specific"].includes(s.mandatorySeeds.mode)) {
+      settings.mandatorySeeds = { mode: s.mandatorySeeds.mode, count: validSeedCount(s.mandatorySeeds.count) ? s.mandatorySeeds.count : null,
+        seeds: MANDATORY_SEEDS.filter(seed => Array.isArray(s.mandatorySeeds?.seeds) && s.mandatorySeeds.seeds.includes(seed)) };
+    }
+    if (s.weaponOrbShuffle === "full" || s.weaponOrbShuffle === "default") settings.weaponOrbShuffle = s.weaponOrbShuffle;
     for (const character of CHARACTERS) {
       const mode = s.roleModeBySlot?.[character];
       if (mode === "normal" || mode === "random") settings.roleModeBySlot[character] = mode;
@@ -201,6 +218,12 @@ export function loadWorldState(storage: Storage): WorldState {
     }
     const manualReviveSeedCount = validSeedCount(parsed.manualReviveSeedCount) && allowedRevivalCounts(settings).includes(parsed.manualReviveSeedCount) ? parsed.manualReviveSeedCount : null;
     let state: WorldState = { version: 3, settings, roles, disabledCharacters, orbs, manualClearedOrbs, manualReadHints, gpHints, manualReviveSeedCount, cannonConnections: [], closedCannonOffices: [] };
+    if (settings.goal === "weaponMaster" && settings.weaponMaster?.mode === "random" &&
+      parsed.manualWeaponTarget && FORGE_WEAPONS.includes(parsed.manualWeaponTarget)) state.manualWeaponTarget = parsed.manualWeaponTarget;
+    if (settings.goal === "revive" && settings.mandatorySeeds?.mode === "random") {
+      if (validSeedCount(parsed.manualMandatoryCount)) state.manualMandatoryCount = parsed.manualMandatoryCount;
+      if (Array.isArray(parsed.manualMandatorySeeds)) state.manualMandatorySeeds = MANDATORY_SEEDS.filter(seed => parsed.manualMandatorySeeds?.includes(seed));
+    }
     if (Array.isArray(parsed.cannonConnections)) for (const edge of parsed.cannonConnections) if (validConnection(edge)) state = addCannonConnection(state, edge);
     if (Array.isArray(parsed.closedCannonOffices)) state.closedCannonOffices = [...new Set(parsed.closedCannonOffices.filter((id) => CANNON_OFFICE_BY_ID.has(id)))];
     return state;

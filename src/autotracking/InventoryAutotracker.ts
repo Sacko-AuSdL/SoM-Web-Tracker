@@ -17,7 +17,7 @@ export class InventoryAutotracker {
     private readonly definitions: readonly InventoryDefinition[],
   ) {}
 
-  async poll(): Promise<InventoryPollResult> {
+  async poll(recruitmentFlags?: readonly [number, number, number]): Promise<InventoryPollResult> {
     const values: Record<string, InventoryValue | null> = {};
     const diagnostics: Record<string, InventoryDiagnostic> = {};
     if (this.definitions.length === 0) {
@@ -80,6 +80,16 @@ export class InventoryAutotracker {
             error: errorMessage(error),
           };
         }
+      }
+    }
+    // OpenWorldPrizes sets the physical Girl/Sprite recruitment flags before
+    // ADD_CHARACTER updates the native party. Boy's CF0C also drives the
+    // waterfall intro, so the party byte remains authoritative for Boy.
+    for (const [slot, index] of [["girl", 1], ["sprite", 2]] as const) {
+      const current = diagnostics[slot];
+      if (current && values[slot] !== true && recruitmentFlags?.[index] === 1) {
+        values[slot] = true;
+        diagnostics[slot] = { id: slot, address: 0x7ecf0c + index, rawValue: 1, decodedValue: true, error: null };
       }
     }
     return { values, diagnostics };

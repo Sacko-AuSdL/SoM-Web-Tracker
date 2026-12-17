@@ -3,7 +3,7 @@ export type InventoryValue = boolean | number;
 export interface InventoryDefinition {
   id: string;
   name: string;
-  category: "character" | "key-item" | "seed" | "element" | "weapon" | "weapon-orbs";
+  category: "character" | "key-item" | "seed" | "element" | "weapon" | "weapon-orbs" | "weapon-ranks";
   address: number;
   valueKind: "boolean" | "stage";
   decode: (value: number) => InventoryValue;

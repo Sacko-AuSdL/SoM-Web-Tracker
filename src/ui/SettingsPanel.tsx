@@ -1,3 +1,4 @@
+import { FORGE_WEAPONS } from "../domain/goalRequirements";
 import { START_LABELS } from "../domain/cannons";
 import type { SniStatus } from "../autotracking/SniClient";
 import type { CrystalOrbMode } from "../domain/orbs";
@@ -35,6 +36,7 @@ export function SettingsPanel({ sni, onSelectDevice, world, onUpdateSetting, onS
   const [pendingReset, setPendingReset] = useState<ResetScope | null>(null);
   const resetLabels: Record<ResetScope, string> = { orbs: "Reset Crystal Orbs", manual: "Reset Manual Tracking", seed: "New Seed Reset" };
   const start = resolvedStart(world);
+  const effectiveStart = effectiveStartingLocation(world.settings);
   return (
     <div className="modal-layer">
       <button type="button" className="modal-scrim" aria-label="Close settings" onClick={onClose} />
@@ -80,6 +82,11 @@ export function SettingsPanel({ sni, onSelectDevice, world, onUpdateSetting, onS
             <label>Starting Location<select value={world.settings.startingLocation} onChange={(event) => onUpdateSetting("startingLocation", event.target.value as WorldSettings["startingLocation"])}>
               {Object.entries(START_LABELS).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
             </select></label>
+            {world.settings.startingLocation === "random" && world.settings.drumLogic === "random" && <label>Actual Starting Location
+              <select value={world.settings.resolvedStartingLocation ?? ""} onChange={event => onUpdateSetting("resolvedStartingLocation", (event.target.value || null) as WorldSettings["resolvedStartingLocation"])}>
+                <option value="">Unknown</option>
+                {Object.entries(START_LABELS).filter(([id]) => id !== "random").map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select></label>}
             <label>Starting Character<select value={world.settings.startingCharacter} onChange={(event) => onUpdateSetting("startingCharacter", event.target.value as WorldSettings["startingCharacter"])}>
               {CHARACTERS.map((slot) => <option key={slot} value={slot}>{slot}</option>)}<option value="unresolved">Random · seed identity unresolved</option>
             </select></label>
@@ -98,12 +105,22 @@ export function SettingsPanel({ sni, onSelectDevice, world, onUpdateSetting, onS
               <option value="auto">Auto (verified maps only)</option><option value="hidden">Hidden</option>
             </select></label>
             <label>Goal<select value={world.settings.goal} onChange={(event) => onUpdateSetting("goal", event.target.value as WorldSettings["goal"])}>
-              <option value="short">Short</option><option value="long">Long</option><option value="revive">Mana Tree Revival (MTR)</option>
+              <option value="weaponMaster">Weapon Master</option><option value="short">Short</option><option value="long">Long</option><option value="revive">Mana Tree Revival (MTR)</option>
             </select></label>
           </div>
+          {world.settings.goal === "weaponMaster" && <div className="slot-role-settings">
+            <label>Weapon Master mode<select value={world.settings.weaponMaster?.mode ?? "any"}
+              onChange={event => onUpdateSetting("weaponMaster", { weapon: world.settings.weaponMaster?.weapon ?? "gloves", mode: event.target.value as "any" | "random" | "specific" })}>
+              <option value="any">Any Weapon</option><option value="random">Random Weapon</option><option value="specific">Specific Weapon</option>
+            </select></label>
+            {world.settings.weaponMaster?.mode === "specific" && <label>Configured target<select value={world.settings.weaponMaster.weapon}
+              onChange={event => onUpdateSetting("weaponMaster", { mode: "specific", weapon: event.target.value as typeof FORGE_WEAPONS[number] })}>
+              {FORGE_WEAPONS.map(weapon => <option key={weapon} value={weapon}>{weapon}</option>)}
+            </select></label>}
+          </div>}
           {world.settings.goal === "revive" && <p className="settings-hint">Resolve the required Mana Seed count directly at the Inventory counter. Unknown / Reset restores the imported requirement.</p>}
           {world.settings.spellShuffle !== "off" && <p className="settings-hint">Spell Shuffle: {world.settings.spellShuffle}. Seed-specific Orb-compatible spell assignments are not encoded in the Settings String; uncleared magic gates may remain unknown.</p>}
-          <p className="settings-hint">Effective start: {START_LABELS[effectiveStartingLocation(world.settings)]}.
+          <p className="settings-hint">Effective start: {effectiveStart ? START_LABELS[effectiveStart] : "Unknown"}.
             Alternate starts require Flammie Drum in logic. Open: deterministic routes; Shuffle/Chaos: enter known routes on the map.</p>
           <div className="slot-role-settings">{CHARACTERS.map((slot) => <label key={slot}>{slot} role
             <select value={isRoleRandomized(world, slot) ? "random" : `OG${world.settings.fixedRoles[slot] ?? slot}`}

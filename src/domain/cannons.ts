@@ -2,8 +2,9 @@ import { MAP_AREAS } from "../data/mapAreas";
 import type { LocationId } from "../data/locationDefinitions";
 
 export type CannonTravelMode = "vanilla" | "open" | "shuffle" | "chaos";
-export type StartingLocation = "default" | "kakkara" | "iceCountry" | "southtown";
-export const START_LABELS: Record<StartingLocation, string> = { default: "Default", kakkara: "Kakkara", iceCountry: "Ice Country", southtown: "Southtown" };
+export type ActualStartingLocation = "default" | "kakkara" | "iceCountry" | "southtown";
+export type StartingLocation = ActualStartingLocation | "random";
+export const START_LABELS: Record<StartingLocation, string> = { default: "Default", kakkara: "Kakkara", iceCountry: "Ice Country", southtown: "Southtown", random: "Random" };
 export type RegionId = "potos" | "upperLand" | "matango" | "kakkara" | "iceCountry" | "empire" | "flammieOnly";
 export type CannonNodeId = "upperLand" | "southtown" | "iceCountry" | "kakkara" | "matango" | "potos" | "gaiasNavel";
 export type CannonDestinationId = CannonNodeId | "waterPalace" | "pandora";

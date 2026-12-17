@@ -3,7 +3,7 @@ import type { LocationId } from "../data/locationDefinitions";
 import type { InventoryId } from "../data/inventoryDefinitions";
 import type { MapArea } from "../data/mapAreas";
 import { ELEMENTS, WEAPON_FAMILIES, requirementAllowed, requirementId, type Element, type OrbId, type OrbRequirement } from "../domain/orbs";
-import { countManaSeeds } from "./inventory";
+import { mandatoryProgress } from "../domain/goalRequirements";
 import { revivalRequiredCount } from "../domain/revival";
 import { deriveEffectiveCheckState, type PersistentManualState, type RamState } from "../state/trackerState";
 import { CHARACTERS, effectiveRole, isRoleRandomized, type Character, type WorldState } from "../state/worldState";
@@ -74,10 +74,10 @@ function evaluateRequirementGate(context: LogicContext, requirement: Exclude<Orb
     return CHARACTERS.some((character) => hasCharacter(context, character) &&
       effectiveRole(context.world, character) !== "boy") ? "unknown" : "blocked";
   }
-  if (requirement.element === "lumina") return hasRole(context, "girl") ? "passable" : "blocked";
-  if (requirement.element === "sylphid" || requirement.element === "salamando")
-    return hasRole(context, "sprite") || hasRole(context, "girl") ? "passable" : "blocked";
-  return hasRole(context, "sprite") ? "passable" : "blocked";
+  const eligible: Character[] = requirement.element === "lumina" ? ["girl"]
+    : requirement.element === "sylphid" || requirement.element === "salamando" ? ["sprite", "girl"] : ["sprite"];
+  if (eligible.some(role => hasRole(context, role))) return "passable";
+  return CHARACTERS.some(slot => hasCharacter(context, slot) && effectiveRole(context.world, slot) === "unknown") ? "unknown" : "blocked";
 }
 export function evaluateOrbGate(context: LogicContext, id: OrbId): OrbGateStatus {
   if (context.ram.logicProfile) return "unknown";
@@ -123,6 +123,7 @@ function checkFunction(name: string, context: LogicContext): TruthValue {
   if (name === "canCutStuff") return item(context, "weapon-axe") || item(context, "weapon-sword");
   if (name === "always") return true;
   if (name === "isVanillaShort") return world.settings.goal === "short";
+  if (name === "isWeaponMaster") return world.settings.goal === "weaponMaster";
   if (name === "isVanillaLong") return world.settings.goal === "long";
   if (name === "isReviveTheTree") return world.settings.goal === "revive";
   if (name === "isBasicLogic") return world.settings.logic === "basic";
@@ -138,10 +139,12 @@ function checkFunction(name: string, context: LogicContext): TruthValue {
     ...([1, 2, 3, 4, 5, 6, 7] as const).map((number) => checkFunction(`canDestroyGPOrb${number}`, context))]);
   if (name === "manaTreeRevive") {
     const needed = revivalRequiredCount(world);
-    return needed === null ? "unknown" : countManaSeeds(context.ram, context.manualItems) >= needed;
+    const progress = mandatoryProgress(world, context.ram, context.manualItems);
+    if (progress.missing.length || (needed !== null && progress.collected < needed)) return false;
+    return needed === null || !progress.resolved ? "unknown" : progress.satisfied;
   }
   if (name === "hasManaFortressAccess") return all([world.settings.goal !== "revive", checkFunction("canCutStuff", context),
-    item(context, "weapon-whip"), any([world.settings.goal === "short", checkFunction("grandPalaceBoss", context)])]);
+    item(context, "weapon-whip"), any([world.settings.goal === "short" || world.settings.goal === "weaponMaster", checkFunction("grandPalaceBoss", context)])]);
   if (name === "hasManaTreeAccess") return all([checkFunction("canCutStuff", context),
     any([world.settings.goal !== "revive", checkFunction("manaTreeRevive", context)])]);
   throw new Error(`Unported PopTracker logic function: ${name}`);

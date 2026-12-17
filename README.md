@@ -39,6 +39,22 @@ installation of the tracker.** No ROM, emulator or SNI installation is bundled.
    `3 / 5–7`). Choose an exact count in that range, or **Unknown / Reset** to
    restore it. Without restrictive bounds the choices are 1–8.
 
+### Randomizer Alpha Update 5
+
+- With **Random** starting location and Flammie Drum in logic, choose the actual
+  town in Settings once you know it. The tracker saves the choice with your seed
+  configuration.
+- For **Weapon Master**, look for the crown on weapon icons. A Specific target
+  comes from settings. For a Random target, click its crown once you learn it
+  from the opening dialogue or Jehk. The rank shown comes from Watts' permanent
+  upgrade data. The corner Orb counter still shows collected Orbs.
+- For **Mana Tree Revival**, record discovered mandatory seeds using their
+  corner markers. Specific requirements import automatically. Set a learned
+  mandatory count next to seed progress if the count rolled randomly.
+- Fully Randomized Weapon Orbs are supported through live inventory counters.
+
+See [Alpha Update 5 notes](docs/alpha-update-5.md) for compatibility and test details.
+
 ### Broadcast and inventory window / OBS
 
 Choose **Broadcast** in the footer, or append **`?view=broadcast`** to the URL.

@@ -46,7 +46,7 @@ describe("PopTracker data migration", () => {
   });
 
   it("ports all 40 authoritative inventory mappings", () => {
-    expect(INVENTORY_DEFINITIONS).toHaveLength(40);
+    expect(INVENTORY_DEFINITIONS.filter(item => item.category !== "weapon-ranks")).toHaveLength(40);
     expect(ITEMS_BASE_ADDRESS).toBe(0x7ecf00);
     expect(INVENTORY_BY_ID.get("midge-mallet")?.address).toBe(0x7ecf5c);
     expect(WEAPON_OWNERSHIP_BASE_ADDRESS).toBe(0x7ecfc8);
@@ -73,6 +73,10 @@ describe("PopTracker data migration", () => {
       "weapon-orbs-axe": 0x7ecfba, "weapon-orbs-spear": 0x7ecfbb,
       "weapon-orbs-whip": 0x7ecfbc, "weapon-orbs-bow": 0x7ecfbd,
       "weapon-orbs-boomerang": 0x7ecfbe, "weapon-orbs-javelin": 0x7ecfbf,
+      "weapon-rank-gloves": 0x7ecc54, "weapon-rank-sword": 0x7ecc55,
+      "weapon-rank-axe": 0x7ecc56, "weapon-rank-spear": 0x7ecc57,
+      "weapon-rank-whip": 0x7ecc58, "weapon-rank-bow": 0x7ecc59,
+      "weapon-rank-boomerang": 0x7ecc5a, "weapon-rank-javelin": 0x7ecc5b,
       "weapon-gloves": 0x7ecfc8, "weapon-sword": 0x7ecfc9,
       "weapon-axe": 0x7ecfca, "weapon-spear": 0x7ecfcb,
       "weapon-whip": 0x7ecfcc, "weapon-bow": 0x7ecfcd,

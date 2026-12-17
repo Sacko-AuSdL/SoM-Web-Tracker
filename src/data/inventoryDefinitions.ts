@@ -1,3 +1,4 @@
+import { FORGE_WEAPONS } from "../domain/goalRequirements";
 import type { InventoryDefinition } from "../domain/tracker";
 
 export const ITEMS_BASE_ADDRESS = 0x7ecf00;
@@ -44,6 +45,12 @@ export const INVENTORY_DEFINITIONS = [
   { id: "weapon-orbs-bow", name: "Bow Orbs", category: "weapon-orbs", address: WEAPON_ORB_BASE_ADDRESS + 0x05, valueKind: "stage", decode: decodeStage },
   { id: "weapon-orbs-boomerang", name: "Boomerang Orbs", category: "weapon-orbs", address: WEAPON_ORB_BASE_ADDRESS + 0x06, valueKind: "stage", decode: decodeStage },
   { id: "weapon-orbs-javelin", name: "Javelin Orbs", category: "weapon-orbs", address: WEAPON_ORB_BASE_ADDRESS + 0x07, valueKind: "stage", decode: decodeStage },
+  // Native permanent forge store in WeaponMasterVictory.cs. High bits are flags.
+  ...FORGE_WEAPONS.map((weapon, i) => ({
+    id: `weapon-rank-${weapon}` as const, name: `${weapon} forged rank`, category: "weapon-ranks" as const,
+    address: 0x7ecc54 + i, valueKind: "stage" as const,
+    decode: (value: number) => value & 0x3f,
+  })),
   { id: "weapon-gloves", name: "Gloves", category: "weapon", address: WEAPON_OWNERSHIP_BASE_ADDRESS + 0x00, valueKind: "boolean", decode: decodePresent },
   { id: "weapon-sword", name: "Sword", category: "weapon", address: WEAPON_OWNERSHIP_BASE_ADDRESS + 0x01, valueKind: "boolean", decode: decodePresent },
   { id: "weapon-axe", name: "Axe", category: "weapon", address: WEAPON_OWNERSHIP_BASE_ADDRESS + 0x02, valueKind: "boolean", decode: decodePresent },
